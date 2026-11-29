@@ -182,4 +182,7 @@ exclude_lines = [
 line-length = 120
 
 [tool.ruff.lint]
+# The house ruff set (goh gates/ruff_house.py, GOH_RUFF_CONFIG_PARITY): a plain `ruff check`
+# here judges what the commit gate judges.
+extend-select = ["B", "BLE", "C4", "E", "F", "I", "PIE", "PLE", "PLW", "RUF", "SIM", "UP", "W"]
 select = ["PLW1510"]
