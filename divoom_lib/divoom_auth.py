@@ -15,6 +15,7 @@ import configparser
 import hashlib
 import hmac
 import json
+import logging
 import time
 import urllib.error
 import urllib.request
@@ -23,21 +24,25 @@ from pathlib import Path
 
 from divoom_lib.utils.plural import counted
 
+logger = logging.getLogger("divoom_lib.auth")
 
+
+# A library logs; it does not print terminal marks by hand (GOH.TUIMARKS). The
+# host decides how a line looks: the GUI's log, or the CLI's basicConfig below.
 def print_info(message):
-    print(f"[ ==> ] {message}")
+    logger.info(message)
 
 
 def print_wrn(message):
-    print(f"[ Wrn ] {message}")
+    logger.warning(message)
 
 
 def print_err(message):
-    print(f"[ Err ] {message}")
+    logger.error(message)
 
 
 def print_ok(message):
-    print(f"[ Ok  ] {message}")
+    logger.info(message)
 
 
 def _redact(secret) -> str:
@@ -53,19 +58,31 @@ def _redact(secret) -> str:
 BASE_URL = "https://appin.divoom-gz.com"
 HMAC_KEY = b"DivoomBluetoothDevice<>?"  # from P2/a.java
 TIMEOUT = 15
-CONFIG_FILE = Path.home() / ".config" / "divoom-control" / "config.ini"
-CACHE_FILE = Path.home() / ".config" / "divoom-control" / "auth_token.json"
-VIRTUAL_DEVICE_PATHS = [
-    Path.home() / ".config" / "divoom-control" / "virtual_device.json",
-    Path(__file__).resolve().parent.parent / "api_scraper" / "divoom_docs" / "virtual_device.json",
-]
+
+
+# Every home-derived path is resolved at call time (DV.CFGIMPORTBIND): bound at
+# import, a harness that pointed HOME elsewhere after the import still read and
+# wrote the real ~/.config/divoom-control.
+def config_file() -> Path:
+    return Path.home() / ".config" / "divoom-control" / "config.ini"
+
+
+def cache_file() -> Path:
+    return Path.home() / ".config" / "divoom-control" / "auth_token.json"
+
+
+def virtual_device_paths() -> list[Path]:
+    return [
+        Path.home() / ".config" / "divoom-control" / "virtual_device.json",
+        Path(__file__).resolve().parent.parent / "api_scraper" / "divoom_docs" / "virtual_device.json",
+    ]
 
 
 def _load_virtual_device() -> dict:
     """Return the bound device's identity (BluetoothDeviceId / DevicePassword /
     Type / SubType) used to sign cloud requests. Mirrors the lookup in
     ``divoom_gui.gui_api``. Empty dict if no virtual device is configured."""
-    for p in VIRTUAL_DEVICE_PATHS:
+    for p in virtual_device_paths():
         if p.exists():
             try:
                 return json.loads(p.read_text(encoding="utf-8"))
@@ -88,9 +105,9 @@ class DivoomCredentials:
 def _load_config() -> tuple[str, str]:
     """Read email + password from config.ini."""
     cfg = configparser.ConfigParser()
-    if not CONFIG_FILE.exists():
+    if not config_file().exists():
         return "", ""
-    cfg.read(CONFIG_FILE)
+    cfg.read(config_file())
     email = cfg.get("divoom", "email", fallback="")
     password = cfg.get("divoom", "password", fallback="")
     return email, password
@@ -178,7 +195,7 @@ def ensure_virtual_device(creds: "DivoomCredentials") -> dict:
     device identity via :func:`_register_virtual_device` and persists it if
     none exists yet (or the cached one lacks a real ``BluetoothDeviceId``).
     One-time cost per machine/account — the result is cached to
-    ``VIRTUAL_DEVICE_PATHS[0]`` and reused on every later call."""
+    ``virtual_device_paths()[0]`` and reused on every later call."""
     dev = _load_virtual_device()
     if dev.get("BluetoothDeviceId"):
         return dev
@@ -187,7 +204,7 @@ def ensure_virtual_device(creds: "DivoomCredentials") -> dict:
     print_ok(f"Registered virtual device: BluetoothDeviceId={dev['BluetoothDeviceId']}")
     from divoom_lib.utils.atomic_io import atomic_write_text
 
-    path = VIRTUAL_DEVICE_PATHS[0]
+    path = virtual_device_paths()[0]
     path.parent.mkdir(parents=True, exist_ok=True)
     atomic_write_text(path, json.dumps(dev, indent=2), mode=0o600)
     return dev
@@ -292,7 +309,7 @@ def _save_cache(creds: DivoomCredentials) -> None:
     # A1 atomic + A4 0600: the token cache is a secret — never world-readable,
     # never half-written.
     atomic_write_text(
-        CACHE_FILE,
+        cache_file(),
         json.dumps(
             {
                 "token": creds.token,
@@ -305,14 +322,14 @@ def _save_cache(creds: DivoomCredentials) -> None:
         ),
         mode=0o600,
     )
-    print_info(f"Credentials cached to {CACHE_FILE}")
+    print_info(f"Credentials cached to {cache_file()}")
 
 
 def _load_cache() -> DivoomCredentials | None:
-    if not CACHE_FILE.exists():
+    if not cache_file().exists():
         return None
     try:
-        data = json.loads(CACHE_FILE.read_text(encoding="utf-8"))
+        data = json.loads(cache_file().read_text(encoding="utf-8"))
         age = int(time.time()) - data.get("saved_at", 0)
         # Email login tokens seem long-lived; cache for 23 hours
         if age > 23 * 3600:
@@ -408,6 +425,7 @@ def get_credentials(force_refresh: bool = False) -> DivoomCredentials:
 if __name__ == "__main__":
     import sys
 
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     force = "--refresh" in sys.argv
     creds = get_credentials(force_refresh=force)
     print(f"\nToken:  {creds.token}")

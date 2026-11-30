@@ -41,7 +41,7 @@ from .capability_table import DEVICE_CAPABILITIES
 __all__ = [
     "ADVERTISED_FINGERPRINTS",
     "BASELINE",
-    "REGISTRY_PATH",
+    "registry_path",
     "Capabilities",
     "DEVICE_CAPABILITIES",
     "DeviceRegistry",
@@ -71,9 +71,12 @@ def capabilities_for(device_type: str | None) -> Capabilities:
 # any installation that has more than one device or that wants the
 # correct capabilities without per-call kwarqs.
 
-REGISTRY_PATH = Path(
-    os.environ.get("DIVOOM_CONTROL_REGISTRY") or (Path.home() / ".config" / "divoom-control" / "devices.json")
-)
+
+def registry_path() -> Path:
+    """The registry file, resolved at call time (DV.CFGIMPORTBIND) like its override."""
+    return Path(
+        os.environ.get("DIVOOM_CONTROL_REGISTRY") or (Path.home() / ".config" / "divoom-control" / "devices.json")
+    )
 
 
 class DeviceRegistry:
@@ -93,7 +96,7 @@ class DeviceRegistry:
     """
 
     def __init__(self, path: Path | None = None) -> None:
-        self.path = Path(path) if path is not None else REGISTRY_PATH
+        self.path = Path(path) if path is not None else registry_path()
         self._entries: dict[str, str] = {}
         self._loaded = False
 

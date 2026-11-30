@@ -33,8 +33,6 @@ from pathlib import Path
 
 logger = logging.getLogger("divoom_gui")
 
-CONFIG_DIR = Path.home() / ".config" / "divoom-control"
-CONFIG_PATH = CONFIG_DIR / "hotchannel.json"
 
 # The default cadence: a DAY.
 #
@@ -68,7 +66,8 @@ MAX_INTERVAL = 2592000  # 30 days
 def _config_path() -> Path:
     # Honor an override (used by tests) without importing test code.
     override = os.environ.get("DIVOOM_HOTCHANNEL_CONFIG")
-    return Path(override) if override else CONFIG_PATH
+    # Resolved at call time, like the override (DV.CFGIMPORTBIND).
+    return Path(override) if override else Path.home() / ".config" / "divoom-control" / "hotchannel.json"
 
 
 def load_config() -> dict:

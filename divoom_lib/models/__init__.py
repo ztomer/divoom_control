@@ -9,7 +9,7 @@ from .capabilities import (
     BASELINE,
     capabilities_for,
     DeviceRegistry,
-    REGISTRY_PATH,
+    registry_path,
     capabilities_from_manufacturer_data,
     ADVERTISED_FINGERPRINTS,
 )
@@ -302,7 +302,7 @@ __all__ = [
     "BASELINE",
     "capabilities_for",
     "DeviceRegistry",
-    "REGISTRY_PATH",
+    "registry_path",
     "capabilities_from_manufacturer_data",
     "ADVERTISED_FINGERPRINTS",
     "LightningType",

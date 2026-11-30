@@ -11,8 +11,8 @@ that were still uncovered (email-login exception -> guest fallback; guest
 success -> cache + return).
 
 No real network call is ever made: every HTTP path goes through a mocked
-urllib.request.urlopen. No real ~/.config file is touched: CONFIG_FILE /
-CACHE_FILE / VIRTUAL_DEVICE_PATHS are monkeypatched to pytest tmp_path.
+urllib.request.urlopen. No real ~/.config file is touched: config_file() /
+cache_file() / virtual_device_paths() are monkeypatched to pytest tmp_path.
 """
 
 import hashlib
@@ -50,10 +50,10 @@ def _mock_urlopen(monkeypatch, payload, capture=None):
 # ── print helpers / dataclass ────────────────────────────────────────────────
 
 
-def test_print_err_outputs_prefixed_message(capsys):
-    divoom_auth.print_err("boom")
-    out = capsys.readouterr().out
-    assert "[ Err ]" in out and "boom" in out
+def test_print_err_logs_an_error(caplog):
+    with caplog.at_level("INFO", logger="divoom_lib.auth"):
+        divoom_auth.print_err("boom")
+    assert [(r.levelname, r.getMessage()) for r in caplog.records] == [("ERROR", "boom")]
 
 
 def test_is_valid_requires_both_token_and_user_id():
@@ -70,21 +70,21 @@ def test_md5_matches_hashlib():
 
 
 def test_load_config_missing_file_returns_blank(monkeypatch, tmp_path):
-    monkeypatch.setattr(divoom_auth, "CONFIG_FILE", tmp_path / "nope" / "config.ini")
+    monkeypatch.setattr(divoom_auth, "config_file", lambda: tmp_path / "nope" / "config.ini")
     assert divoom_auth._load_config() == ("", "")
 
 
 def test_load_config_reads_email_and_password(monkeypatch, tmp_path):
     cfg = tmp_path / "config.ini"
     cfg.write_text("[divoom]\nemail = me@example.com\npassword = s3cret\n")
-    monkeypatch.setattr(divoom_auth, "CONFIG_FILE", cfg)
+    monkeypatch.setattr(divoom_auth, "config_file", lambda: cfg)
     assert divoom_auth._load_config() == ("me@example.com", "s3cret")
 
 
 def test_load_config_missing_section_returns_blank(monkeypatch, tmp_path):
     cfg = tmp_path / "config.ini"
     cfg.write_text("[other]\nfoo = bar\n")
-    monkeypatch.setattr(divoom_auth, "CONFIG_FILE", cfg)
+    monkeypatch.setattr(divoom_auth, "config_file", lambda: cfg)
     assert divoom_auth._load_config() == ("", "")
 
 
@@ -92,7 +92,7 @@ def test_load_config_missing_section_returns_blank(monkeypatch, tmp_path):
 
 
 def test_load_virtual_device_no_paths_exist(monkeypatch, tmp_path):
-    monkeypatch.setattr(divoom_auth, "VIRTUAL_DEVICE_PATHS", [tmp_path / "a.json", tmp_path / "b.json"])
+    monkeypatch.setattr(divoom_auth, "virtual_device_paths", lambda: [tmp_path / "a.json", tmp_path / "b.json"])
     assert divoom_auth._load_virtual_device() == {}
 
 
@@ -100,14 +100,14 @@ def test_load_virtual_device_reads_first_existing(monkeypatch, tmp_path):
     good = tmp_path / "vd.json"
     good.write_text(json.dumps({"Type": 1, "SubType": 2}))
     missing = tmp_path / "missing.json"
-    monkeypatch.setattr(divoom_auth, "VIRTUAL_DEVICE_PATHS", [missing, good])
+    monkeypatch.setattr(divoom_auth, "virtual_device_paths", lambda: [missing, good])
     assert divoom_auth._load_virtual_device() == {"Type": 1, "SubType": 2}
 
 
 def test_load_virtual_device_malformed_json_returns_empty(monkeypatch, tmp_path):
     bad = tmp_path / "vd.json"
     bad.write_text("{not json")
-    monkeypatch.setattr(divoom_auth, "VIRTUAL_DEVICE_PATHS", [bad])
+    monkeypatch.setattr(divoom_auth, "virtual_device_paths", lambda: [bad])
     assert divoom_auth._load_virtual_device() == {}
 
 
@@ -175,7 +175,7 @@ def test_ensure_virtual_device_returns_existing_without_registering(monkeypatch,
 def test_ensure_virtual_device_registers_and_persists_when_missing(monkeypatch, tmp_path):
     monkeypatch.setattr(divoom_auth, "_load_virtual_device", lambda: {})
     dest = tmp_path / "virtual_device.json"
-    monkeypatch.setattr(divoom_auth, "VIRTUAL_DEVICE_PATHS", [dest])
+    monkeypatch.setattr(divoom_auth, "virtual_device_paths", lambda: [dest])
     _mock_urlopen_by_command(
         monkeypatch,
         {
@@ -296,7 +296,7 @@ def test_login_guest_rc_error_raises_with_message(monkeypatch):
 
 def test_save_cache_writes_expected_json_with_0600_mode(monkeypatch, tmp_path):
     cache_file = tmp_path / "auth_token.json"
-    monkeypatch.setattr(divoom_auth, "CACHE_FILE", cache_file)
+    monkeypatch.setattr(divoom_auth, "cache_file", lambda: cache_file)
     creds = divoom_auth.DivoomCredentials(token=1, user_id=2, email="a@b.com", utc=5)
     divoom_auth._save_cache(creds)
     data = json.loads(cache_file.read_text())
@@ -306,7 +306,7 @@ def test_save_cache_writes_expected_json_with_0600_mode(monkeypatch, tmp_path):
 
 
 def test_load_cache_missing_file_returns_none(monkeypatch, tmp_path):
-    monkeypatch.setattr(divoom_auth, "CACHE_FILE", tmp_path / "nope.json")
+    monkeypatch.setattr(divoom_auth, "cache_file", lambda: tmp_path / "nope.json")
     assert divoom_auth._load_cache() is None
 
 
@@ -323,7 +323,7 @@ def test_load_cache_valid_recent_entry(monkeypatch, tmp_path):
             }
         )
     )
-    monkeypatch.setattr(divoom_auth, "CACHE_FILE", cache_file)
+    monkeypatch.setattr(divoom_auth, "cache_file", lambda: cache_file)
     creds = divoom_auth._load_cache()
     assert creds.token == 1 and creds.user_id == 2 and creds.email == "x@y.com"
 
@@ -339,7 +339,7 @@ def test_load_cache_expired_entry_returns_none(monkeypatch, tmp_path):
             }
         )
     )
-    monkeypatch.setattr(divoom_auth, "CACHE_FILE", cache_file)
+    monkeypatch.setattr(divoom_auth, "cache_file", lambda: cache_file)
     assert divoom_auth._load_cache() is None
 
 
@@ -354,16 +354,17 @@ def test_load_cache_invalid_creds_returns_none(monkeypatch, tmp_path):
             }
         )
     )
-    monkeypatch.setattr(divoom_auth, "CACHE_FILE", cache_file)
+    monkeypatch.setattr(divoom_auth, "cache_file", lambda: cache_file)
     assert divoom_auth._load_cache() is None
 
 
-def test_load_cache_corrupt_json_returns_none(monkeypatch, tmp_path, capsys):
+def test_load_cache_corrupt_json_returns_none(monkeypatch, tmp_path, caplog):
     cache_file = tmp_path / "auth_token.json"
     cache_file.write_text("{not json")
-    monkeypatch.setattr(divoom_auth, "CACHE_FILE", cache_file)
-    assert divoom_auth._load_cache() is None
-    assert "Cache load failed" in capsys.readouterr().out
+    monkeypatch.setattr(divoom_auth, "cache_file", lambda: cache_file)
+    with caplog.at_level("INFO", logger="divoom_lib.auth"):
+        assert divoom_auth._load_cache() is None
+    assert "Cache load failed" in caplog.text
 
 
 # ── get_credentials: remaining branches ────────────────────────────────────────

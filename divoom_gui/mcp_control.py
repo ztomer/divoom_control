@@ -46,7 +46,9 @@ logger = logging.getLogger(__name__)
 
 # Default log file for the subprocess. The GUI tails this for the
 # status display.
-DEFAULT_LOG_PATH = Path.home() / ".config" / "divoom-control" / "mcp-server.log"
+def default_log_path() -> Path:
+    """Resolved at call time (DV.CFGIMPORTBIND)."""
+    return Path.home() / ".config" / "divoom-control" / "mcp-server.log"
 
 
 @dataclass
@@ -80,7 +82,7 @@ class MCPController:
     LOG_TAIL_BYTES = 16 * 1024
 
     def __init__(self, log_path: Optional[Path] = None) -> None:
-        self._log_path = Path(log_path) if log_path else DEFAULT_LOG_PATH
+        self._log_path = Path(log_path) if log_path else default_log_path()
         self._proc: Optional[subprocess.Popen] = None
         self._started_at: Optional[float] = None
         self._mac: Optional[str] = None

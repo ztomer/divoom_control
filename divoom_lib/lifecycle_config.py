@@ -16,7 +16,13 @@ from pathlib import Path
 
 logger = logging.getLogger("divoom_lib.lifecycle")
 
-CONFIG_FILE = Path.home() / ".config" / "divoom-control" / "config.ini"
+
+def config_file() -> Path:
+    """Resolved at call time (DV.CFGIMPORTBIND): bound at import, a harness that
+    pointed HOME at a temp dir after the import still wrote the real config.ini."""
+    return Path.home() / ".config" / "divoom-control" / "config.ini"
+
+
 SECTION = "gui"
 KEY = "keep_daemon_alive"
 DEFAULT = False
@@ -29,8 +35,9 @@ KEY_QUIT_MENUBAR = "quit_menubar_on_exit"
 DEFAULT_QUIT_MENUBAR = True
 
 
-def get_keep_daemon_alive(path: Path = CONFIG_FILE) -> bool:
+def get_keep_daemon_alive(path: Path | None = None) -> bool:
     """Read the flag (default False). Never raises."""
+    path = path or config_file()
     try:
         if path.exists():
             cfg = configparser.ConfigParser()
@@ -41,8 +48,9 @@ def get_keep_daemon_alive(path: Path = CONFIG_FILE) -> bool:
     return DEFAULT
 
 
-def set_keep_daemon_alive(value: bool, path: Path = CONFIG_FILE) -> bool:
+def set_keep_daemon_alive(value: bool, path: Path | None = None) -> bool:
     """Persist the flag. Returns True on success."""
+    path = path or config_file()
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         cfg = configparser.ConfigParser()
@@ -60,9 +68,10 @@ def set_keep_daemon_alive(value: bool, path: Path = CONFIG_FILE) -> bool:
         return False
 
 
-def get_quit_menubar_on_exit(path: Path = CONFIG_FILE) -> bool:
+def get_quit_menubar_on_exit(path: Path | None = None) -> bool:
     """Read the 'quit the menu-bar agent when the dashboard exits' flag
     (default True). Never raises."""
+    path = path or config_file()
     try:
         if path.exists():
             cfg = configparser.ConfigParser()
@@ -73,8 +82,9 @@ def get_quit_menubar_on_exit(path: Path = CONFIG_FILE) -> bool:
     return DEFAULT_QUIT_MENUBAR
 
 
-def set_quit_menubar_on_exit(value: bool, path: Path = CONFIG_FILE) -> bool:
+def set_quit_menubar_on_exit(value: bool, path: Path | None = None) -> bool:
     """Persist the flag. Returns True on success."""
+    path = path or config_file()
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         cfg = configparser.ConfigParser()

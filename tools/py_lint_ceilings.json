@@ -154,7 +154,7 @@
   "examples/tests/test_ble_write_race.py": 3,
   "examples/tests/test_brightness.py": 3,
   "examples/tests/test_cache.py": 4,
-  "examples/tests/test_capabilities.py": 10,
+  "examples/tests/test_capabilities.py": 8,
   "examples/tests/test_channel_rotation.py": 3,
   "examples/tests/test_channel_switching.py": 4,
   "examples/tests/test_channels_cloud.py": 3,

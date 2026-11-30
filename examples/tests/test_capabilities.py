@@ -12,14 +12,13 @@ import pytest
 from divoom_lib.models.capabilities import (
     ADVERTISED_FINGERPRINTS,
     BASELINE,
-    Capabilities,
     DEVICE_CAPABILITIES,
+    Capabilities,
     DeviceRegistry,
-    REGISTRY_PATH,
     capabilities_for,
     capabilities_from_manufacturer_data,
+    registry_path,
 )
-
 
 # ── Table coverage ────────────────────────────────────────────────────────
 
@@ -206,8 +205,8 @@ def test_device_registry_corrupt_file_does_not_crash(tmp_path: Path):
 
 def test_device_registry_default_path_is_under_xdg_config_home():
     """The default registry path lives under ~/.config (XDG convention)."""
-    assert "divoom-control" in str(REGISTRY_PATH)
-    assert REGISTRY_PATH.name == "devices.json"
+    assert "divoom-control" in str(registry_path())
+    assert registry_path().name == "devices.json"
 
 
 # ── Identifier 3: BLE advertisement fingerprint (hardware-derived) ───────
@@ -263,13 +262,14 @@ def test_divoom_capabilities_uses_explicit_device_type():
 def test_divoom_capabilities_uses_registry(monkeypatch, tmp_path: Path):
     """If device_type is unset, the MAC registry is consulted."""
     from divoom_legacy import Divoom
+
     from divoom_lib.models.capabilities import DeviceRegistry
 
     reg_path = tmp_path / "devices.json"
     reg = DeviceRegistry(path=reg_path)
     reg.register("11-75-58-3f-fd-aa", "DITOO")
 
-    monkeypatch.setattr("divoom_lib.models.capabilities.REGISTRY_PATH", reg_path)
+    monkeypatch.setattr("divoom_lib.models.capabilities.registry_path", lambda: reg_path)
     d = Divoom(mac="11-75-58-3f-fd-aa")  # user's Ditoo
     assert d.capabilities.panel_resolution == 16
     assert d.capabilities.has_fm is False  # the app's own radio rows (P3.4)
