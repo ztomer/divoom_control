@@ -33,7 +33,7 @@ rephase, harden the roadmaps"); its commit lists what was pruned and why.
 
 **Umbrella queue ids** (`~/Projects/ROADMAP-consolidated.md`) that map here:
 D3 -> P5.16; OW.89 -> P6.1;
-RS.DV -> P1.25; WG.5 (under WG.7) -> P9.12; WG.LIGHTDARK -> P9.13. Each entry
+RS.DV -> P1.25; WG.LIGHTDARK -> P9.13. Each entry
 also names its queue id as `(queue: <ID>)`.
 
 **Phase order** (dependency first, then value): Stage 1 needs only an agent;
@@ -272,35 +272,15 @@ carries it with monitor's `secret-service`.
 **Done when:** a ksni release on zbus 6 is taken and `cargo tree -i zbus`
 prints one 6.x version.
 
-#### P9.12 — One live preview widget per panel (queue: WG.5, under WG.7)
-**Status:** BLOCKED (on WG.7's design record in ZoneWM: where the shared SpaceBarKit client lives and how a Rust app draws with it)
-**Why:** the owner's rulings: "let's add additional routines like desktop
-widgets (magnetised box/ system style) - remaining account usage on each of
-our sources (claude, opencode, agy, gemini web), bigkoff routine like widget,
-ztaxes fire, divoom control preview for each device." (2026-10-25); "The FIRE
-widget belongs to Zinc, the divoom devices previews widgets belong to
-divoom-control, etc" (2026-10-26); "Correction - each app will have it's own
-widget. they are drawable without zonewm. theyll just be system widgets
-otherwise, and token-pool will be a widget app" (2026-10-26); "have options
-for both" (2026-10-26). The widget draws from divoom-control's own frame
-renderer (the same pixels it sends), one per paired device, with no device
-writes. WG.7's design is ZoneWM's (the protocol's owner) and comes first;
-OW.54 answered 2026-11-02 that a self-signed WidgetKit extension appears in the
-macOS 27 widget gallery.
-**Done when:** divoom-control draws one live preview widget per paired device
-with SpaceBarKit from its own frame renderer, docking when ZoneWM runs and a
-system widget otherwise, with no device writes; released and installed.
-
-
 #### P9.13 — Each widget follows light and dark and magnetises to the Dock (queue: WG.LIGHTDARK)
-**Status:** BLOCKED (on the owner's go, OW.86, and on P9.12)
+**Status:** BLOCKED (on the owner's go, OW.86)
 **Why:** the owner asked for it on the roadmaps and NOT built now: "it should
 be possible to magnetize the spaces to the dock. routines mascot (and all the
 other widgets) should respect light/ dark mode, and should be able to
 magnetize to the dock as well. do not implement now, just add to the
 roadmaps". The umbrella holds it behind OW.86 ("Say go when you want them
-built") and ZoneWM's ZW.DOCKMAG; divoom's widget is P9.12's.
-**Done when:** after the owner's go and P9.12: a both-appearance render test of
+built") and ZoneWM's ZW.DOCKMAG; divoom's preview widget shipped in v0.46.0 (WG.5).
+**Done when:** after the owner's go: a both-appearance render test of
 the divoom preview widget watched red first, and the installed widget read
 in Light and Dark docked to the SpaceBar and to the Dock.
 
