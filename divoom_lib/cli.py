@@ -13,7 +13,7 @@ Usage:
     divoom-control push-gif PATH    [--mac ...]
     divoom-control pair --mac ... --type TivooMax
     divoom-control identify
-    divoom-control preview [--json] [--out DIR] [--mac ...]   (read-only)
+    divoom-control preview [--json|--widget] [--out DIR] [--mac ...]   (read-only)
 
 A thin wrapper over the lib — it does connect / disconnect + one operation,
 then exits. The goal is to be scriptable from cron, the menubar, or
@@ -131,6 +131,11 @@ def build_parser() -> argparse.ArgumentParser:
         "preview", parents=[shared], help="Print what each panel is showing (read-only; --json, --out DIR)."
     )
     p_prev.add_argument("--out", default=None, help="Also write each frame to DIR/<id>.png|gif and report its path.")
+    p_prev.add_argument(
+        "--widget",
+        action="store_true",
+        help="Print the answer as a SpaceBarKit widget reading, one widget per panel (WG.5).",
+    )
 
     # REGISTRY — pair reuses the shared --mac and --type, both required
     # at the handler level (see cmd_pair). Defining them again here would

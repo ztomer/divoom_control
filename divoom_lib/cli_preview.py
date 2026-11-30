@@ -31,6 +31,14 @@ Output (``--json``)::
                   "frame": {"data_url", "mime", "width", "height", "frames",
                             "path"?} | null}]}
 
+``--widget`` prints the same answer as a SpaceBarKit widget reading (ZoneWM
+D-0333, v1), one widget per panel, which DivoomPreviewWidget.app (widget/)
+draws with the kit's one renderer: a ``frame`` is a ``value`` whose image IS
+the streamed bytes (pixelated), every other state a placeholder carrying the
+reason (``undecoded``/``error`` are ``failed``, the rest ``unavailable``).
+Widget ids are ``com.divoom.control.preview.<panel id>``, keyed by the
+panel's stable id, so a docked place outlives a restart.
+
 ``--out DIR`` also writes each frame to ``DIR/<id>.png`` (or ``.gif`` for an
 animation) and adds its ``path``. The command exits 0 whenever it printed an
 answer, absent states included: the JSON is the answer.
@@ -42,6 +50,7 @@ import argparse
 import base64
 import json
 import re
+import time
 from pathlib import Path
 
 from divoom_lib.utils.plural import counted
@@ -65,6 +74,13 @@ ENTRY_KEYS = (
 )
 
 _EXT = {"image/png": "png", "image/gif": "gif"}
+
+#: The widget reading's owner: the Divoom app's bundle id (D-0333 namespace).
+OWNER = "com.divoom.control"
+#: The one placeholder widget when there is no panel to speak for.
+_NO_PANEL_ID = f"{OWNER}.preview"
+#: Absent states that are a fault rather than a fact about the panel.
+_FAILED_STATES = frozenset({"undecoded", "error"})
 
 
 def _absent(device_id: str, state: str, reason: str) -> dict:
@@ -158,6 +174,48 @@ def write_frames(answer: dict, out: Path) -> None:
         frame["path"] = str(path)
 
 
+def _widget_id(device_id: str) -> str:
+    slug = re.sub(r"[^a-z0-9-]+", "-", device_id.lower()).strip("-") or "panel"
+    return f"{_NO_PANEL_ID}.{slug}"
+
+
+def _tip(d: dict) -> str:
+    size = f"{d['width']}x{d['height']}" if d.get("width") else None
+    parts = [d.get("name") or d.get("model") or str(d.get("id")), d.get("model"), size]
+    head = ", ".join(str(p) for p in dict.fromkeys(parts) if p)
+    if d.get("state") == "frame":
+        frame = d["frame"]
+        age = f", {d['age_s']:.0f} s ago" if d.get("age_s") is not None else ""
+        return f"{head}: {counted(frame.get('frames') or 1, 'frame')} from {d.get('source')}{age}"
+    return f"{head}: {d.get('reason')}"
+
+
+def widget_reading(answer: dict, taken: float) -> dict:
+    """The preview ``answer`` as a SpaceBarKit widget reading (v1), one widget per panel."""
+    widgets: list[dict] = []
+    seen: set[str] = set()
+    for d in answer.get("devices") or []:
+        wid = _widget_id(str(d.get("id") or "panel"))
+        if wid in seen:
+            continue
+        seen.add(wid)
+        headline = d.get("name") or d.get("model") or str(d.get("id"))
+        w: dict = {"id": wid, "headline": headline, "tip": _tip(d)}
+        frame = d.get("frame") if d.get("state") == "frame" else None
+        if frame and frame.get("data_url"):
+            w["state"] = "value"
+            w["detail"] = f"{frame.get('width')}x{frame.get('height')}"
+            w["image"] = {"data_url": frame["data_url"], "pixelated": True}
+        else:
+            w["state"] = "failed" if d.get("state") in _FAILED_STATES else "unavailable"
+            w["why"] = d.get("reason") or f"the panel's preview state is {d.get('state')}"
+        widgets.append(w)
+    if not widgets:
+        why = (answer.get("daemon") or {}).get("reason") or "no Divoom panel is registered or linked"
+        widgets.append({"id": _NO_PANEL_ID, "state": "unavailable", "why": why, "headline": "Divoom"})
+    return {"v": 1, "owner": OWNER, "taken": taken, "widgets": widgets}
+
+
 def _line(d: dict) -> str:
     size = f"{d['width']}x{d['height']}" if d.get("width") else "?x?"
     label = d.get("name") or d.get("id")
@@ -177,7 +235,9 @@ async def cmd_preview(args: argparse.Namespace) -> int:
     answer = collect(DaemonClient(_socket_path(args)), args.mac)
     if getattr(args, "out", None):
         write_frames(answer, Path(args.out))
-    if args.json:
+    if getattr(args, "widget", False):
+        print(json.dumps(widget_reading(answer, time.time())))
+    elif args.json:
         print(json.dumps(answer, indent=2))
     else:
         if answer["daemon"]["reason"]:
