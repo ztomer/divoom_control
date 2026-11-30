@@ -341,3 +341,65 @@ def test_the_gate_is_red_when_launchctl_cannot_be_read(gate, tree, monkeypatch):
 
     monkeypatch.setattr(gate, "read_launchctl_status", unreadable)
     assert gate.main() == 1
+
+
+# THE 141 CASE (DV.PUSHREDS). The push gate of 2026-11-14 22:22Z went red on
+# "`launchctl list` exited 141". The item read 141 as a shell's SIGPIPE
+# (128 + 13), but this reader runs launchctl through subprocess with its output
+# captured, so a signal death arrives as a NEGATIVE returncode (-13) and 141 is
+# launchctl's OWN error code: `launchctl error 141` is "Reentrancy avoided",
+# launchd refusing the request. That run's environment was broken outright
+# (the same push's pytest died on `getpwuid(): uid not found: 501`), and this
+# repo installs no launchd job, so the gate had nothing of its own to judge.
+
+
+def test_a_launchctl_exit_code_is_reported_with_launchd_s_meaning(gate):
+    """141 is launchd's "Reentrancy avoided", named as such, not left as a number."""
+
+    def run(argv, **_k):
+        if argv[:2] == ["launchctl", "error"]:
+            return _Done(stdout="141: Reentrancy avoided\n")
+        return _Done(returncode=141)
+
+    with pytest.raises(gate.LaunchctlUnreadable, match=r"exited 141 \(launchd: Reentrancy avoided\)"):
+        gate.read_launchctl_status(run=run)
+
+
+def test_a_launchctl_killed_by_a_signal_is_named_as_the_signal(gate):
+    """A real SIGPIPE is returncode -13 under subprocess, and says so."""
+    with pytest.raises(gate.LaunchctlUnreadable, match=r"killed by SIGPIPE"):
+        gate.read_launchctl_status(run=lambda *a, **k: _Done(returncode=-13))
+
+
+def _unreadable(gate):
+    def read(run=None):
+        raise gate.LaunchctlUnreadable("`launchctl list` exited 141 (launchd: Reentrancy avoided)")
+
+    return read
+
+
+def test_an_unreadable_launchd_is_red_when_this_repo_has_a_job_to_judge(gate, tree, monkeypatch):
+    """This repo's installed job needs its launchd state: unreadable stays red."""
+    agents = tree / "LaunchAgents"
+    agents.mkdir(exist_ok=True)
+    _plist(agents / "com.divoom.x.plist", "com.divoom.x", ["/bin/sh"])
+    monkeypatch.setattr(gate, "AGENTS_DIR", agents)
+    monkeypatch.setattr(gate, "read_launchctl_status", _unreadable(gate))
+    assert gate.main() == 1
+
+
+def test_an_unreadable_launchd_is_a_warning_when_only_other_repos_jobs_exist(gate, tree, monkeypatch, capsys):
+    """No job of this repo's is installed, so its verdict needs no launchd state.
+
+    Other repos' dead jobs are the only thing launchd would have added, and
+    those are warnings: the gate says it could not read them, and stays green.
+    """
+    agents = tree / "LaunchAgents"
+    agents.mkdir(exist_ok=True)
+    _plist(agents / "com.example.other.plist", "com.example.other", ["/bin/sh"])
+    monkeypatch.setattr(gate, "AGENTS_DIR", agents)
+    monkeypatch.setattr(gate, "read_launchctl_status", _unreadable(gate))
+    assert gate.main() == 0
+    out = capsys.readouterr()
+    assert "Reentrancy avoided" in out.out + out.err
+    assert "other repos' dead jobs are not reported" in out.out + out.err

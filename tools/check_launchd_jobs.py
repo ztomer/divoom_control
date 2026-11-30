@@ -57,6 +57,7 @@ from __future__ import annotations
 
 import json
 import plistlib
+import signal
 import subprocess
 import sys
 import tempfile
@@ -146,6 +147,36 @@ class LaunchctlUnreadable(RuntimeError):
     """`launchctl list` could not be read, so no job's state is known."""
 
 
+def exit_cause(code: int, run=subprocess.run) -> str:
+    """How `launchctl` ended, in words: a signal by name, an exit code with launchd's meaning.
+
+    Under `subprocess` a child killed by a signal has a NEGATIVE returncode
+    (SIGPIPE is -13); a positive one is launchctl's own exit code, which is a
+    launchd error number. 141 is NOT a shell's 128 + SIGPIPE here: `launchctl
+    error 141` is "Reentrancy avoided" (DV.PUSHREDS, the push of 2026-11-14).
+    The meaning is best-effort: a second launchctl that fails leaves the number.
+    """
+    if code < 0:
+        try:
+            return f"was killed by {signal.Signals(-code).name}"
+        except ValueError:
+            return f"was killed by signal {-code}"
+    try:
+        done = run(
+            ["launchctl", "error", str(code)],
+            capture_output=True,
+            text=True,
+            stdin=subprocess.DEVNULL,
+            timeout=10,
+            check=False,
+        )
+    except OSError, subprocess.SubprocessError:
+        return f"exited {code}"
+    first = (done.stdout or "").strip().splitlines()[:1]
+    meaning = first[0].split(":", 1)[-1].strip() if done.returncode == 0 and first else ""
+    return f"exited {code} (launchd: {meaning})" if meaning else f"exited {code}"
+
+
 def read_launchctl_status(run=subprocess.run) -> dict[str, tuple[str, str]]:
     """The live `launchctl list`, or `LaunchctlUnreadable`.
 
@@ -173,7 +204,9 @@ def read_launchctl_status(run=subprocess.run) -> dict[str, tuple[str, str]]:
         raise LaunchctlUnreadable(f"`launchctl list` could not run: {exc}") from exc
     if done.returncode != 0:
         detail = (done.stderr or "").strip().splitlines()[:1]
-        raise LaunchctlUnreadable(f"`launchctl list` exited {done.returncode}" + (f": {detail[0]}" if detail else ""))
+        raise LaunchctlUnreadable(
+            f"`launchctl list` {exit_cause(done.returncode, run)}" + (f": {detail[0]}" if detail else "")
+        )
     statuses = launchctl_status(done.stdout)
     if not statuses:
         raise LaunchctlUnreadable(
@@ -414,13 +447,25 @@ def main() -> int:
     # The live half reads launchd only where there are LaunchAgents to judge
     # (not on a Linux CI runner, which has neither). Where there are, a
     # launchd that cannot be read is RED, never "no jobs".
+    #
+    # Unreadable is red only where launchd's answer is needed: an installed
+    # job of THIS repo's (its dead/not-loaded checks read the status). With
+    # none installed, the only thing launchd would add is other repos' dead
+    # jobs, which are warnings, so the gate says it could not read them and
+    # judges this repo from its files (DV.PUSHREDS: a launchd that refused
+    # with 141 "Reentrancy avoided" turned a repo with no jobs red).
     statuses: dict[str, tuple[str, str]] = {}
     if AGENTS_DIR.is_dir():
         try:
             statuses = read_launchctl_status()
         except LaunchctlUnreadable as exc:
-            err(f"[launchd-jobs] cannot judge the installed jobs: {exc}")
-            return 1
+            if any(in_scope(j, REPO) for j in read_jobs(AGENTS_DIR)):
+                err(f"[launchd-jobs] cannot judge the installed jobs: {exc}")
+                return 1
+            warn(
+                f"[launchd-jobs] cannot read launchd ({exc}); no job of this repo's is "
+                f"installed, so other repos' dead jobs are not reported this run"
+            )
     findings, warnings, counts = check(REPO, AGENTS_DIR, statuses, DECLARATION)
     if AGENTS_DIR.is_dir() and scope_is_empty("launchd-jobs", counts["installed"], unit="launchd agents"):
         return 1
