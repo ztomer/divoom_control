@@ -249,6 +249,37 @@ window._activeDeviceMac = function() {
     return (first && first.address) || null;
 };
 
+// The selected panel as ONE state (CLS.DEVICESETTINGSSTATE): its mac from
+// _activeDeviceMac() and its name from the fleet record of THAT mac. A pane
+// that shows "the selected device" renders from current() and re-renders on
+// `divoom:selection-changed`; it used to read its name from whichever panel a
+// read last answered for, so Device Settings showed another device
+// (DV.DEVNAMEMISMATCH). Every selection writer (bench click, daemon
+// broadcast, connect) lands in #banner-device-mac, so watching that one node
+// sees them all without each writer having to remember to announce.
+window.SelectedDevice = (function() {
+    let last;
+    function current() {
+        const mac = window._activeDeviceMac();
+        if (!mac) return null;
+        const st = window.DivoomState || {};
+        const dev = (st.discoveredDevices || []).find(d => d.address === mac);
+        return { mac, name: (dev && dev.name) || "" };
+    }
+    function check() {
+        const now = window._activeDeviceMac();
+        if (now === last) return;
+        last = now;
+        window.dispatchEvent(new CustomEvent("divoom:selection-changed", { detail: { mac: now } }));
+    }
+    document.addEventListener("DOMContentLoaded", () => {
+        const node = document.getElementById("banner-device-mac");
+        if (node) new MutationObserver(check).observe(node, { childList: true, characterData: true, subtree: true });
+        last = window._activeDeviceMac();
+    });
+    return { current, check };
+})();
+
 // R46 #2: mirror the active widget's pushed frame to its device's last-active
 // preview (used by the sysmon/music/stocks pollers). Supports routing to all
 // displays bound to this streamer job.

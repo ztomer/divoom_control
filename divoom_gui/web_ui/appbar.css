@@ -208,10 +208,14 @@ body.theme-light #global-status-dot.mark-linked {
     background: rgba(255, 90, 31, 0.06);
     transform: rotate(30deg);
 }
+/* Settings open: a ring around the gear, the shape cue its tint and glow
+   only reinforce (DV.SETTINGSACTIVE: a colour-only state read as inactive). */
 .appbar-gear.active {
     color: var(--primary-text);
     border-color: var(--primary);
     box-shadow: 0 0 8px var(--primary-glow);
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
 }
 
 .appbar-slider {

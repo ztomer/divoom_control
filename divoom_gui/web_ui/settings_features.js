@@ -289,9 +289,23 @@ document.addEventListener("DOMContentLoaded", () => {
         }).catch(() => {});
     };
 
+    // The Device Settings pane renders from the one selected-device state
+    // (CLS.DEVICESETTINGSSTATE) each time it is shown and each time the
+    // selection moves while it is: the fleet's name at once, then the name
+    // the panel itself reports. It loaded only when SETTINGS opened (the
+    // input moved to Device Settings in R40) and never on a selection change,
+    // so it showed whichever panel was read last (DV.DEVNAMEMISMATCH).
+    function renderDeviceSettings() {
+        const pane = document.getElementById("device-settings");
+        if (!pane || !pane.classList.contains("active")) return;
+        const sel = window.SelectedDevice.current();
+        const inp = document.getElementById("device-name-input");
+        if (inp) inp.value = (sel && sel.mac !== "MatrixWall") ? sel.name : "";
+        pane.dataset.mac = sel ? sel.mac : "";
+        window.loadDeviceName();
+    }
     window.addEventListener("tab-changed", (e) => {
-        if (e.detail && e.detail.tab === "settings") {
-            setTimeout(window.loadDeviceName, 50);
-        }
+        if (e.detail && e.detail.tab === "device-settings") renderDeviceSettings();
     });
+    window.addEventListener("divoom:selection-changed", renderDeviceSettings);
 });

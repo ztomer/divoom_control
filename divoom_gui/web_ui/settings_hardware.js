@@ -61,17 +61,22 @@ window.renderVersions = function(v) {
 
 document.addEventListener("DOMContentLoaded", () => {
     // ── 1. MAIN TAB SWITCH NAVIGATION ──
-    const navButtons = document.querySelectorAll(".nav-btn");
+    // Every navigation entry: the sidebar's buttons and, since R32, the
+    // appbar's Settings gear. The entry that reads active is DERIVED from the
+    // one tab shown (CLS.DEVICESETTINGSSTATE): it used to be whichever button
+    // was clicked, and the gear's active look was colour only, so with
+    // Settings open nothing read as "you are here" (DV.SETTINGSACTIVE).
+    const navEntries = document.querySelectorAll(".nav-btn[data-tab], .appbar-gear[data-tab]");
     const tabContents = document.querySelectorAll(".tab-content");
-    // R32: Settings is now an appbar gear pill, not a sidebar nav button.
-    const settingsGear = document.getElementById("appbar-settings-btn");
 
-    function activateTab(targetTab, sourceBtn) {
-        navButtons.forEach(b => b.classList.remove("active"));
+    function activateTab(targetTab) {
+        navEntries.forEach(b => {
+            const on = b.getAttribute("data-tab") === targetTab;
+            b.classList.toggle("active", on);
+            if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+        });
         tabContents.forEach(t => t.classList.remove("active"));
-        if (settingsGear) settingsGear.classList.remove("active");
 
-        if (sourceBtn) sourceBtn.classList.add("active");
         const el = document.getElementById(targetTab);
         if (el) el.classList.add("active");
         if (targetTab === "display-wall" && window.renderArrangerCanvas) window.renderArrangerCanvas();
@@ -80,13 +85,9 @@ document.addEventListener("DOMContentLoaded", () => {
         window.dispatchEvent(new CustomEvent("tab-changed", { detail: { tab: targetTab } }));
     }
 
-    navButtons.forEach(btn => {
-        btn.addEventListener("click", () => activateTab(btn.getAttribute("data-tab"), btn));
+    navEntries.forEach(btn => {
+        btn.addEventListener("click", () => activateTab(btn.getAttribute("data-tab")));
     });
-
-    if (settingsGear) {
-        settingsGear.addEventListener("click", () => activateTab("settings", settingsGear));
-    }
 
     // R15 §6: honor ?tab=&card= (the menubar "Open Notifications..." item opens
     // the GUI focused on a tab/card). Best-effort; unknown values are ignored.

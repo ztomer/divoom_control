@@ -63,10 +63,6 @@
     flex: 1;
 }
 
-.nav-btn[data-tab="settings"] {
-    margin-top: auto;
-}
-
 .nav-btn {
     width: 100%;
     padding: 10px 12px;
@@ -91,11 +87,14 @@
     border-color: rgba(255, 255, 255, 0.05);
 }
 
+/* The active entry carries weight, not only tint (CLS.DEVICESETTINGSSTATE):
+   a colour-only cue is lost on a greyscale or light backdrop. */
 .nav-btn.active {
     color: var(--primary-text);
     background: rgba(255, 90, 31, 0.08);
     border-color: rgba(255, 90, 31, 0.3);
     box-shadow: none;
+    font-weight: 700;
 }
 
 .connection-status {
