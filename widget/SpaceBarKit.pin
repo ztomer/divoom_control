@@ -1,0 +1,6 @@
+# The ZoneWM release whose Packages/SpaceBarKit the widget builds (ZoneWM D-0361, ZW.SBKPIN). ONE
+# place for the pin: widget/fetch_spacebarkit.sh extracts the tag from ZoneWM's git objects into
+# widget/.pins/SpaceBarKit, the fixed path Package.swift names, and refuses a tag that no longer
+# names the commit. Move both lines together, deliberately, to a named ZoneWM release tag.
+SPACEBARKIT_TAG=v2.130.10
+SPACEBARKIT_COMMIT=26ed997f875e0831f1e509efd71be256c5df76dc

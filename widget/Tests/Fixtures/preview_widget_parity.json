@@ -1,0 +1,200 @@
+{
+ "_comment": "WG.5 parity: divoom_lib/cli_preview.py widget_reading (the reference) and the widget's DaemonPreviews.reading map each daemon screen_previews reply to the SAME reading. Regenerate only from the Python side.",
+ "taken": 100.0,
+ "cases": [
+  {
+   "name": "every state",
+   "answer": {
+    "success": true,
+    "now_ms": 1,
+    "devices": [
+     {
+      "id": "AA:00:00:00:00:0A",
+      "name": "Ditoo-Pro",
+      "connected": true,
+      "selected": null,
+      "model": "DITOO",
+      "width": 16,
+      "height": 16,
+      "model_source": null,
+      "state": "frame",
+      "reason": null,
+      "source": "music_job",
+      "at_ms": null,
+      "age_s": 12.4,
+      "frame": {
+       "data_url": "data:image/png;base64,iVBORw0KGgo=",
+       "mime": "image/png",
+       "width": 16,
+       "height": 16,
+       "frames": 1
+      }
+     },
+     {
+      "id": "bb000000-0000-4000-8000-00000000000b",
+      "name": null,
+      "connected": true,
+      "selected": null,
+      "model": "Pixoo64",
+      "width": 64,
+      "height": 64,
+      "model_source": null,
+      "state": "frame",
+      "reason": null,
+      "source": "lease",
+      "at_ms": null,
+      "age_s": null,
+      "frame": {
+       "data_url": "data:image/gif;base64,R0lGODlh",
+       "mime": "image/gif",
+       "width": 64,
+       "height": 64,
+       "frames": 4
+      }
+     },
+     {
+      "id": "e9a41e1e-9a96-974f-ce44-54f16d616f28",
+      "name": "Ditoo-light-2",
+      "connected": true,
+      "selected": null,
+      "model": "DITOO",
+      "width": 16,
+      "height": 16,
+      "model_source": null,
+      "state": "device_rendered",
+      "reason": "the panel draws this itself (gallery_store); the daemon holds no pixels for it",
+      "source": "gallery_store",
+      "at_ms": null,
+      "age_s": 45104.73,
+      "frame": null
+     },
+     {
+      "id": "CC:00:00:00:00:0C",
+      "name": "Tivoo",
+      "connected": true,
+      "selected": null,
+      "model": "TivooMax",
+      "width": 16,
+      "height": 16,
+      "model_source": null,
+      "state": "undecoded",
+      "reason": "the streamed bytes did not decode",
+      "source": null,
+      "at_ms": null,
+      "age_s": null,
+      "frame": null
+     },
+     {
+      "id": "DD:00:00:00:00:0D",
+      "name": null,
+      "connected": false,
+      "selected": null,
+      "model": null,
+      "width": null,
+      "height": null,
+      "model_source": null,
+      "state": "offline",
+      "reason": null,
+      "source": null,
+      "at_ms": null,
+      "age_s": null,
+      "frame": null
+     },
+     {
+      "id": "aa:00:00:00:00:0a",
+      "name": "Ditoo-Pro again",
+      "connected": null,
+      "selected": null,
+      "model": null,
+      "width": null,
+      "height": null,
+      "model_source": null,
+      "state": "frame",
+      "reason": null,
+      "source": null,
+      "at_ms": null,
+      "age_s": null,
+      "frame": {
+       "data_url": "data:image/png;base64,iVBORw0KGgo=",
+       "mime": "image/png",
+       "width": 16,
+       "height": 16,
+       "frames": 1
+      }
+     }
+    ]
+   },
+   "reading": {
+    "v": 1,
+    "owner": "com.divoom.control",
+    "taken": 100.0,
+    "widgets": [
+     {
+      "id": "com.divoom.control.preview.aa-00-00-00-00-0a",
+      "headline": "Ditoo-Pro",
+      "state": "value",
+      "detail": "16x16",
+      "image": {
+       "data_url": "data:image/png;base64,iVBORw0KGgo=",
+       "pixelated": true
+      },
+      "tip": "Ditoo-Pro, DITOO, 16x16: 1 frame from music_job, 12 s ago"
+     },
+     {
+      "id": "com.divoom.control.preview.bb000000-0000-4000-8000-00000000000b",
+      "headline": "Pixoo64",
+      "state": "value",
+      "detail": "64x64",
+      "image": {
+       "data_url": "data:image/gif;base64,R0lGODlh",
+       "pixelated": true
+      },
+      "tip": "Pixoo64, 64x64: 4 frames from lease"
+     },
+     {
+      "id": "com.divoom.control.preview.e9a41e1e-9a96-974f-ce44-54f16d616f28",
+      "headline": "Ditoo-light-2",
+      "state": "unavailable",
+      "why": "the panel draws this itself (gallery_store); the daemon holds no pixels for it",
+      "tip": "Ditoo-light-2, DITOO, 16x16: the panel draws this itself (gallery_store); the daemon holds no pixels for it"
+     },
+     {
+      "id": "com.divoom.control.preview.cc-00-00-00-00-0c",
+      "headline": "Tivoo",
+      "state": "failed",
+      "why": "the streamed bytes did not decode",
+      "tip": "Tivoo, TivooMax, 16x16: the streamed bytes did not decode"
+     },
+     {
+      "id": "com.divoom.control.preview.dd-00-00-00-00-0d",
+      "headline": "DD:00:00:00:00:0D",
+      "state": "unavailable",
+      "why": "the panel's preview state is offline",
+      "tip": "DD:00:00:00:00:0D: the panel's preview state is offline"
+     }
+    ]
+   }
+  },
+  {
+   "name": "no panel",
+   "answer": {
+    "success": true,
+    "now_ms": 1,
+    "devices": []
+   },
+   "reading": {
+    "v": 1,
+    "owner": "com.divoom.control",
+    "taken": 100.0,
+    "widgets": [
+     {
+      "id": "com.divoom.control.preview",
+      "state": "unavailable",
+      "why": "no Divoom panel is registered or linked",
+      "headline": "Divoom"
+     }
+    ]
+   }
+  }
+ ]
+}

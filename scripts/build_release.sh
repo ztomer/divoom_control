@@ -20,6 +20,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 cd "${ROOT}"
+# shellcheck source=/dev/null
+. "${GOH_DIR:-${HOME}/Projects/gates_of_heck}/tui/lib.sh"
 
 # shellcheck source=scripts/lib/platform_gate.sh
 . "${ROOT}/scripts/lib/platform_gate.sh"
@@ -62,20 +64,20 @@ fi
 command -v cargo >/dev/null 2>&1 || { echo "ERROR: cargo not found (needed for divoomd/divoom-menubar)." >&2; exit 1; }
 # The now-playing helper (MediaRemote host dylib + its perl loader), shipped
 # next to the daemon inside the bundle.
-echo "→ building now-playing helper"
+info "building now-playing helper"
 bash scripts/build_nowplaying_helper.sh >/dev/null
 
-echo "→ building native rust daemon (divoomd)"
+info "building native rust daemon (divoomd)"
 ( cd divoomd && cargo build --release )
-echo "→ building native rust menubar (divoom-menubar)"
+info "building native rust menubar (divoom-menubar)"
 cargo build --release -p divoom-menubar
 
 # 2. App icon → packaging/Divoom.icns (regenerate so it always matches source).
-echo "→ generating app icon (.icns)"
+info "generating app icon (.icns)"
 "$(dirname "$0")/make_icns.sh"
 
 # 3. PyInstaller build → dist/Divoom.app.
-echo "→ pyinstaller build"
+info "pyinstaller build"
 rm -rf build dist
 "${PYBUILD}" -m PyInstaller --noconfirm --distpath dist --workpath build divoom.spec
 
@@ -87,7 +89,7 @@ for b in divoomd divoom-menubar libnp_helper.dylib np_load.pl; do
   f="${APP}/Contents/Frameworks/bin/${b}"
   if [[ -f "${f}" ]]; then
     chmod +x "${f}"
-    echo "→ bundled ${b}: $(ls -lh "${f}" | awk '{print $5}')"
+    info "bundled ${b}: $(ls -lh "${f}" | awk '{print $5}')"
   else
     echo "WARN: ${b} not bundled (expected ${f})." >&2
   fi
@@ -102,7 +104,7 @@ done
 # Checked against the BUNDLE, not target/ — those are two different artifacts,
 # and PyInstaller copies rather than links, so a collection that picked up a
 # stale file would be invisible to a target/-only check.
-echo "→ verifying bundled binary versions"
+info "verifying bundled binary versions"
 BUNDLE_VERSION="$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")"
 for b in divoomd divoom-menubar; do
   f="${APP}/Contents/Frameworks/bin/${b}"
@@ -113,13 +115,20 @@ for b in divoomd divoom-menubar; do
     echo "       A DMG built from this would ship a daemon that disagrees with its own app." >&2
     exit 1
   fi
-  echo "  ✓ ${b} ${got}"
+  ok "${b} ${got}"
 done
 
 # 2d. The long-lived helpers become helper APPS, opened through LaunchServices
 # so a quit app's record is not kept alive by them (D.HELPER, P1.18).
-echo "→ wrapping the helpers in helper apps"
+info "wrapping the helpers in helper apps"
 DIVOOM_HELPER_VERSION="${BUNDLE_VERSION}" bash "$(dirname "$0")/make_helper_apps.sh" "${APP}"
+
+# 2e. The preview widgets (WG.5): one SpaceBarKit widget per paired panel, a helper app of its own,
+# so the release and the cask install carry it at this version. It only reads the daemon.
+info "building the preview widgets (widget/)"
+bash widget/build.sh "${APP}/Contents/Helpers"
+[[ -x "${APP}/Contents/Helpers/Divoom Preview Widgets.app/Contents/MacOS/DivoomPreviewWidget" ]] \
+  || { echo "ERROR: the preview widgets are not in ${APP}/Contents/Helpers." >&2; exit 1; }
 
 # 3. Guard: the reverse-engineered APK / references must never be in the bundle.
 # `-print -quit`, not `| grep -q .`: under pipefail grep's early exit SIGPIPEs
@@ -134,7 +143,7 @@ fi
 #    Info.plist BT usage strings → TCC attributes Bluetooth to com.divoom.control).
 #    With the local identity present the grant survives rebuilds; ad-hoc
 #    otherwise (scripts/codesign_identity.sh decides, in one place).
-echo "→ codesigning (deep)"
+info "codesigning (deep)"
 # shellcheck source=scripts/codesign_identity.sh
 . "$(dirname "$0")/codesign_identity.sh"
 divoom_codesign "${APP}" 2>/dev/null \
@@ -142,7 +151,7 @@ divoom_codesign "${APP}" 2>/dev/null \
 
 # 5. .dmg (plain folder image with an /Applications symlink for drag-install).
 DMG="dist/Divoom-v${VERSION}.dmg"
-echo "→ packaging ${DMG}"
+info "packaging ${DMG}"
 # `diskutil image create from`, not `hdiutil create`: macOS 27 deprecates the
 # latter, and the warning is the only notice before it becomes unavailable.
 STAGE="$(mktemp -d)"

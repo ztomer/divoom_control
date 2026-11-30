@@ -179,15 +179,15 @@ def _widget_id(device_id: str) -> str:
     return f"{_NO_PANEL_ID}.{slug}"
 
 
-def _tip(d: dict) -> str:
+def _tip(d: dict, why: str | None) -> str:
     size = f"{d['width']}x{d['height']}" if d.get("width") else None
     parts = [d.get("name") or d.get("model") or str(d.get("id")), d.get("model"), size]
     head = ", ".join(str(p) for p in dict.fromkeys(parts) if p)
-    if d.get("state") == "frame":
+    if why is None:
         frame = d["frame"]
         age = f", {d['age_s']:.0f} s ago" if d.get("age_s") is not None else ""
         return f"{head}: {counted(frame.get('frames') or 1, 'frame')} from {d.get('source')}{age}"
-    return f"{head}: {d.get('reason')}"
+    return f"{head}: {why}"
 
 
 def widget_reading(answer: dict, taken: float) -> dict:
@@ -200,15 +200,17 @@ def widget_reading(answer: dict, taken: float) -> dict:
             continue
         seen.add(wid)
         headline = d.get("name") or d.get("model") or str(d.get("id"))
-        w: dict = {"id": wid, "headline": headline, "tip": _tip(d)}
         frame = d.get("frame") if d.get("state") == "frame" else None
+        w: dict = {"id": wid, "headline": headline}
         if frame and frame.get("data_url"):
             w["state"] = "value"
             w["detail"] = f"{frame.get('width')}x{frame.get('height')}"
             w["image"] = {"data_url": frame["data_url"], "pixelated": True}
+            w["tip"] = _tip(d, None)
         else:
             w["state"] = "failed" if d.get("state") in _FAILED_STATES else "unavailable"
             w["why"] = d.get("reason") or f"the panel's preview state is {d.get('state')}"
+            w["tip"] = _tip(d, w["why"])
         widgets.append(w)
     if not widgets:
         why = (answer.get("daemon") or {}).get("reason") or "no Divoom panel is registered or linked"

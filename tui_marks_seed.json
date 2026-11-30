@@ -11,13 +11,6 @@
     {
       "root": "474da023a227f6568de70d887cdcdddd9a35f013",
       "repo": "divoom-control",
-      "path": "scripts/build_release.sh",
-      "count": 11,
-      "reason": "unreviewed: hand-rolled TUI mark at line(s) 65, 68, 70, 74, 78, 90, 105, 116, 121, 137, 145; print through tui/lib.sh or tui.lib (GOH.TUIMARKS seed, 2026-11-15)"
-    },
-    {
-      "root": "474da023a227f6568de70d887cdcdddd9a35f013",
-      "repo": "divoom-control",
       "path": "scripts/check_linux_all_features.sh",
       "count": 5,
       "reason": "unreviewed: hand-rolled TUI mark at line(s) 44, 45, 46, 84, 87; print through tui/lib.sh or tui.lib (GOH.TUIMARKS seed, 2026-11-15)"

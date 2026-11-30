@@ -15,6 +15,17 @@ case "${1:-}" in
     # optional: without it `--full` was four structural checks, and the 17-step
     # list plus both coverage floors ran only when somebody remembered to.
     ./tools/repo_gates.sh
+    # The preview widgets' Swift package (WG.5): the pinned SpaceBarKit first, then the house Swift
+    # layer over widget/ (build, tests, coverage floors, SwiftLint; widget/.gatesrc). Exit 3 is the
+    # hosted runner, which has no ZoneWM clone to take the kit from: it says so and the local push
+    # gate, which has one, is the widget's runner.
+    rc=0
+    ./widget/test.sh || rc=$?
+    case "$rc" in
+      0) "$GOH/gates/swift_gate.sh" ./widget ;;
+      3) ;;
+      *) exit "$rc" ;;
+    esac
     # The house per-language layers are deliberately NOT used here:
     #   "$GOH/gates/rust_gate.sh"  .
     #   "$GOH/gates/py_gate.sh"    .

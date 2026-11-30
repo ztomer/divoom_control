@@ -1,0 +1,9 @@
+# The preview widgets' Swift gate config (widget/ is its own SwiftPM package), read by goh's
+# gates/swift_gate.sh, which cd's here; tools/gate.sh --full runs it after widget/test.sh.
+GOH_SWIFT_MODE=spm
+
+# The package floor counts SpaceBarKit's sources too (a path dependency compiled with coverage),
+# so the floor that means something is the per-target one in coverage-floors.json. Measured
+# 2026-11-30: DivoomPreviewWidgetCore 85.71%; what is not covered is the socket read of a live reply.
+GOH_SWIFT_COV_MIN=85
+GOH_SWIFT_COV_FLOORS=coverage-floors.json

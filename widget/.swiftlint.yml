@@ -1,0 +1,16 @@
+# SwiftLint for Divoom Preview Widgets.app (widget/), read when the widget's own gate (goh swift_gate.sh ./widget)
+# lints from here. The repository root's .swiftlint.yml lints these files too, from the root.
+excluded:
+  - .build   # SwiftPM's generated sources are not ours
+  - .pins    # the pinned SpaceBarKit release, ZoneWM's sources (fetch_spacebarkit.sh)
+  - build    # the bundled app
+
+line_length:
+  warning: 130
+  error: 130
+  ignores_urls: true
+
+file_length:
+  # Matches GOH_MAX_LINES in ../.gatesrc: two gates measuring one property agree on the number.
+  warning: 500
+  error: 500

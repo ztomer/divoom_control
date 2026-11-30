@@ -132,3 +132,13 @@ def test_the_parser_offers_widget():
 
     ns = build_parser().parse_args(["preview", "--widget"])
     assert ns.widget is True
+
+
+def test_the_widget_app_parity_fixture_is_this_mapping():
+    """widget/Tests/Fixtures/preview_widget_parity.json is what the Swift widget's own mapping
+    (DaemonPreviews.reading) is held to; it must be exactly this function's output."""
+    from pathlib import Path
+
+    fixture = json.loads((Path(__file__).parents[1] / "widget/Tests/Fixtures/preview_widget_parity.json").read_text())
+    for case in fixture["cases"]:
+        assert widget_reading(case["answer"], fixture["taken"]) == case["reading"], case["name"]
