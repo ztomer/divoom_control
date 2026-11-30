@@ -10,6 +10,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 # shellcheck source=/dev/null  # goh lives outside this repo (GOH_DIR)
 source "${GOH_DIR:-$HOME/Projects/gates_of_heck}/tui/lib.sh"
+# shellcheck source=/dev/null  # goh's worker share (goh_workers); same as above
+source "${GOH_DIR:-$HOME/Projects/gates_of_heck}/lib/worker_share.sh"
 
 # Python version must match the committed source (.python-version), the same
 # value CI reads via python-version-file. A mismatch means this gate is running
@@ -142,8 +144,9 @@ cargo build -p divoomd --locked
 # 461 s, -n 8 72 s, both 2506 passed / 239 skipped, coverage 92.02% serial against 92.00%
 # (pytest-cov combines the workers' data; the floor below binds either way).
 # DIVOOM_PY_WORKERS sets the count, as DIVOOM_BROWSER_WORKERS does for the browser suites;
-# 0 runs in-process. tests/test_py_ci_parallel.py holds the flag here.
-workers="${DIVOOM_PY_WORKERS:-8}"
+# 0 runs in-process. Unset, it is goh's worker share (GOH_GATE_WORKERS, DV.BROWSERSHARE), not
+# a fixed 8 at any load. tests/test_py_ci_parallel.py holds the flag here.
+workers="${DIVOOM_PY_WORKERS:-$(goh_workers)}"
 info "pytest -n ${workers} (coverage floor ${COV_MIN}% over divoom_gui + divoom_client;" \
     "browser suites run in scripts/browser_e2e.sh, a GOH_CI_STEPS step)"
 python3 -m pytest -q -n "$workers" \

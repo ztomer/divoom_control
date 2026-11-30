@@ -128,7 +128,8 @@ LOOP_CI_ADVISORY='gate: runs the same ./tools/gate.sh the local pre-push gate al
 # load 100-140 (2026-10-19); serial 29 min 22 s. 2400 s is 1.5x the loaded run.
 export GOH_LCI_TIMEOUT=2400
 # The browser e2e suites run here too (P1.13, 2026-10-19), through the same
-# scripts/browser_e2e.sh CI runs, eight-wide (10-11 min measured). The build is
+# scripts/browser_e2e.sh CI runs, at goh's worker share (GOH_GATE_WORKERS,
+# DV.BROWSERSHARE; it was a fixed -n 8, 10-11 min measured then). The build is
 # the one `.camoufox-build` declares, the same file CI installs from; the
 # machine-wide camoufox cache must hold it, and tools/camoufox_installed.py
 # fails the gate with the install command when it does not.

@@ -9,8 +9,9 @@ ran eight-wide (scripts/browser_e2e.sh). Same results, a fraction of the time
 -- and a later edit that drops the flag would put the gate back over its
 budget with nothing saying so, which is what this test is for.
 
-The worker count is DIVOOM_PY_WORKERS (default 8), the same shape as
-DIVOOM_BROWSER_WORKERS; 0 means in-process, which pytest-xdist reads as serial.
+The worker count is DIVOOM_PY_WORKERS (default: goh's worker share,
+GOH_GATE_WORKERS, DV.BROWSERSHARE), the same shape as DIVOOM_BROWSER_WORKERS;
+0 means in-process, which pytest-xdist reads as serial.
 """
 
 from __future__ import annotations
@@ -60,10 +61,11 @@ def _workers(call: str) -> str | None:
     return words[words.index("-n") + 1] if "-n" in words else None
 
 
-def test_both_suites_run_eight_wide_by_default(tmp_path: Path) -> None:
-    calls = _run_py_ci(tmp_path)
+def test_both_suites_run_at_the_gate_share_by_default(tmp_path: Path) -> None:
+    # DV.BROWSERSHARE: the default is goh's admission share, not a fixed 8.
+    calls = _run_py_ci(tmp_path, {"GOH_GATE_WORKERS": "3"})
     assert len(calls) == 2, calls
-    assert [_workers(c) for c in calls] == ["8", "8"], calls
+    assert [_workers(c) for c in calls] == ["3", "3"], calls
 
 
 def test_the_worker_count_is_the_callers_to_set(tmp_path: Path) -> None:
