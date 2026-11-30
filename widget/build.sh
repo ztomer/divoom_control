@@ -5,8 +5,8 @@
 #
 # scripts/build_release.sh runs this and puts the app in Divoom.app/Contents/Helpers, so the release
 # (and the cask install) carries it at the app's own version; nothing installs it separately.
-# macOS on Apple silicon only (house rule 3): DIVOOM_WIDGET_OS / DIVOOM_WIDGET_ARCH stand in for
-# uname, and DIVOOM_WIDGET_GATE_ONLY=1 stops after the platform check (the seam its test drives).
+# macOS on Apple silicon only (house rule 3), decided by the repo's one platform gate
+# (scripts/lib/platform_gate.sh, whose DIVOOM_BUILD_OS / DIVOOM_BUILD_ARCH seams its tests drive).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -14,17 +14,9 @@ ROOT="$(cd "$HERE/.." && pwd)"
 GOH="${GOH_DIR:-${GOH:-$HOME/Projects/gates_of_heck}}"
 # shellcheck source=/dev/null
 . "$GOH/tui/lib.sh"
-
-os="${DIVOOM_WIDGET_OS:-$(uname -s)}"
-arch="${DIVOOM_WIDGET_ARCH:-$(uname -m)}"
-case "$os/$arch" in
-    Darwin/arm64) ;;
-    *) die "Divoom Preview Widgets.app builds on macOS on Apple silicon only (Darwin/arm64), not $os/$arch" ;;
-esac
-if [ "${DIVOOM_WIDGET_GATE_ONLY:-}" = "1" ]; then
-    ok "platform $os/$arch accepted"
-    exit 0
-fi
+# shellcheck source=scripts/lib/platform_gate.sh
+. "$ROOT/scripts/lib/platform_gate.sh"
+divoom_platform_gate macos "Divoom Preview Widgets.app is a macOS app"
 
 OUT="${1:-$HERE/build}"
 NAME="Divoom Preview Widgets"
