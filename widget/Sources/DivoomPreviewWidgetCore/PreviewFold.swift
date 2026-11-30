@@ -86,3 +86,21 @@ public enum PanelSet {
         String(id.dropFirst(PreviewFold.placeholderID.count + 1))
     }
 }
+
+/// A preview's face is its picture (house UI rule 6: an icon cell carries only its picture). The kit's
+/// value layout steps an image down out of a 56 pt cell (its fallbacks are the headline and the first
+/// figure, never the image), so the app draws the picture itself inside the kit's `WidgetPanelFace`
+/// and keeps the kit's own view for every placeholder and for Stale.
+public enum PreviewPicture {
+    /// The bytes of a PNG or GIF data URL, or nil for anything else.
+    public static func bytes(_ dataURL: String) -> Data? {
+        let prefixes = ["data:image/png;base64,", "data:image/gif;base64,"]
+        guard let prefix = prefixes.first(where: dataURL.hasPrefix) else { return nil }
+        return Data(base64Encoded: String(dataURL.dropFirst(prefix.count)))
+    }
+
+    /// Whether a widget is drawn as its picture: a fresh value that carries one.
+    public static func drawsPicture(_ widget: WidgetReading.Widget) -> Bool {
+        widget.state == .value && widget.image.flatMap { bytes($0.dataURL) } != nil
+    }
+}

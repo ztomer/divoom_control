@@ -104,7 +104,7 @@ struct PreviewRoot: View {
     let actions: WidgetActions
 
     var body: some View {
-        WidgetPanelView(widget: model.widget, taken: model.taken, frame: app.frame)
+        face
             .contextMenu {
                 if app.busy { Text("Reading the Divoom daemon now") } else { Button("Read Now", action: actions.refresh) }
                 Divider()
@@ -129,6 +129,28 @@ struct PreviewRoot: View {
                 }
                 Button("Quit Divoom Preview Widgets") { NSApp.terminate(nil) }
             }
+    }
+}
+
+extension PreviewRoot {
+    /// A fresh preview is its picture, pixel for pixel, in the kit's face; every other state is the
+    /// kit's own view (PreviewPicture says why).
+    @ViewBuilder var face: some View {
+        let widget = model.widget
+        if PreviewPicture.drawsPicture(widget), let url = widget.image?.dataURL,
+           let data = PreviewPicture.bytes(url), let picture = NSImage(data: data) {
+            WidgetPanelFace(frame: app.frame) {
+                Image(nsImage: picture)
+                    .resizable()
+                    .interpolation(.none)
+                    .scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityLabel(widget.tip ?? widget.headline)
+            }
+            .widgetHelp(widget.tip ?? widget.headline)
+        } else {
+            WidgetPanelView(widget: widget, taken: model.taken, frame: app.frame)
+        }
     }
 }
 

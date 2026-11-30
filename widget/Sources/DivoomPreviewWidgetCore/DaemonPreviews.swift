@@ -75,7 +75,6 @@ public enum DaemonPreviews {
             if state == "frame", let frame = device["frame"] as? [String: Any], let url = text(frame["data_url"]) {
                 widgets.append(WidgetReading.Widget(
                     id: id, state: .value, headline: headline,
-                    detail: "\(number(frame["width"]))x\(number(frame["height"]))",
                     tip: tip(device, rawID: rawID, why: nil),
                     image: WidgetReading.Image(dataURL: url, pixelated: true)))
             } else {

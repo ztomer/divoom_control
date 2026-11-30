@@ -148,3 +148,22 @@ private struct Expectation {
         }
     }
 }
+
+@Suite struct PreviewPictureTests {
+    @Test func aValueWithAPictureIsDrawnAsItsPicture() {
+        let pictured = WidgetReading.Widget(id: "com.divoom.control.preview.a", state: .value, headline: "a",
+                                            image: WidgetReading.Image(dataURL: png, pixelated: true))
+        #expect(PreviewPicture.drawsPicture(pictured))
+        #expect(PreviewPicture.bytes(png) == Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]))
+    }
+
+    @Test func placeholdersStaleAndBadURLsAreNot() {
+        let stale = WidgetReading.Widget(id: "com.divoom.control.preview.a", state: .stale, why: "old", headline: "a",
+                                         image: WidgetReading.Image(dataURL: png, pixelated: true))
+        #expect(!PreviewPicture.drawsPicture(stale))
+        let bad = WidgetReading.Widget(id: "com.divoom.control.preview.a", state: .value, headline: "a",
+                                       image: WidgetReading.Image(dataURL: "data:image/jpeg;base64,AAAA"))
+        #expect(!PreviewPicture.drawsPicture(bad))
+        #expect(PreviewPicture.bytes("data:image/png;base64,!!!") == nil)
+    }
+}

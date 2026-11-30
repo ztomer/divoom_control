@@ -204,7 +204,6 @@ def widget_reading(answer: dict, taken: float) -> dict:
         w: dict = {"id": wid, "headline": headline}
         if frame and frame.get("data_url"):
             w["state"] = "value"
-            w["detail"] = f"{frame.get('width')}x{frame.get('height')}"
             w["image"] = {"data_url": frame["data_url"], "pixelated": True}
             w["tip"] = _tip(d, None)
         else:

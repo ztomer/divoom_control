@@ -133,7 +133,6 @@
       "id": "com.divoom.control.preview.aa-00-00-00-00-0a",
       "headline": "Ditoo-Pro",
       "state": "value",
-      "detail": "16x16",
       "image": {
        "data_url": "data:image/png;base64,iVBORw0KGgo=",
        "pixelated": true
@@ -144,7 +143,6 @@
       "id": "com.divoom.control.preview.bb000000-0000-4000-8000-00000000000b",
       "headline": "Pixoo64",
       "state": "value",
-      "detail": "64x64",
       "image": {
        "data_url": "data:image/gif;base64,R0lGODlh",
        "pixelated": true
