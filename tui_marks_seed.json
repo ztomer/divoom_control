@@ -54,7 +54,7 @@
       "root": "474da023a227f6568de70d887cdcdddd9a35f013",
       "repo": "divoom-control",
       "path": "scripts/release.sh",
-      "count": 15,
+      "count": 13,
       "reason": "unreviewed: hand-rolled TUI mark at line(s) 63, 66, 80, 87, 93, 125, 132, 134, 167, 169, 172, 177, ...; print through tui/lib.sh or tui.lib (GOH.TUIMARKS seed, 2026-11-15)"
     },
     {

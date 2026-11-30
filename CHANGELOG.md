@@ -6,6 +6,8 @@ shipped milestone (per the project planning docs).
 
 ## Unreleased
 
+- **Every network step of the release runs under a deadline, and a re-run publishes a draft it finds (DV.RELEASEGHBOUND).** `gh release create v0.46.0` hung 30 min at 0.6 s CPU on 2026-11-30 and nothing bounded it; killed by hand, it left a draft release with no assets, and the documented re-run (release exists: upload `--clobber`) left it a draft, so the cask's DMG URL 404'd. `scripts/lib/release_net.sh` runs each gh/git/loopctl/tap-bump step of `scripts/release.sh`, `scripts/ship_release.sh` and the branch gate's fetch through goh's `lib/bounded_run.py` (`DIVOOM_RELEASE_NET_TIMEOUT` 120 s, `_UPLOAD_` 900 s, `_PUSH_` 1800 s, `DIVOOM_SHIP_PUSH_TIMEOUT` 3600 s); on expiry it names the step and the resume and exits 124. An existing release now gets `gh release edit --draft=false` after the upload. Pinned by `tests/test_release_net_deadline.py`, which also fails any bare network call in the release kit.
+
 - **The gate's pytest runs take goh's worker share instead of a fixed eight (DV.BROWSERSHARE).** `scripts/browser_e2e.sh` started `-n 8` Camoufox workers and `scripts/py_ci.sh` `-n 8` workers whatever the admission gave the gate: GOH.LOADSOURCE measured this push gate at 4137 CPU-s in 798 s (5.2 cores, 40% of a goh pin sweep, 2026-11-19), its Camoufox workers the top CPU group at load 162 on 16 cores. Both now default to `GOH_GATE_WORKERS` (goh `lib/worker_share.sh`); `DIVOOM_BROWSER_WORKERS` / `DIVOOM_PY_WORKERS` still override. Pinned by `tests/test_browser_e2e_share.py` and `tests/test_py_ci_parallel.py`.
 
 ## v0.46.0 — one live preview widget per paired panel, drawn with SpaceBarKit

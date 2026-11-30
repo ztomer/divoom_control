@@ -30,6 +30,8 @@ cd "$ROOT"
 GOH="${GOH_DIR:-$HOME/Projects/gates_of_heck}"
 # shellcheck source=/dev/null # goh's tui/lib.sh: outside this repo; gates_of_heck lints it
 . "$GOH/tui/lib.sh"
+# shellcheck source=scripts/lib/release_net.sh
+. "$ROOT/scripts/lib/release_net.sh"   # divoom_net: the push's deadline (DV.RELEASEGHBOUND)
 
 [ $# -eq 1 ] || die "usage: scripts/ship_release.sh X.Y.Z"
 V="${1#v}"
@@ -81,6 +83,9 @@ python3 "$GOH/tools/release-kit/changelog_cut.py" check --version "$V" --file CH
   || die "CHANGELOG has no clean stanza for ${V} (above) -- nothing pushed"
 
 info "pushing $(git rev-parse --short HEAD) to origin/main"
-git push origin HEAD:refs/heads/main || die "push refused (above) -- nothing tagged"
+# The push runs the full pre-push gate (~9-13 min at normal load), so its deadline is an hour.
+DIVOOM_RELEASE_RESUME="git push origin HEAD:refs/heads/main, then scripts/release.sh (the release commit is made; nothing tagged)" \
+  divoom_net "${DIVOOM_SHIP_PUSH_TIMEOUT:-3600}" "git push origin main" -- git push origin HEAD:refs/heads/main \
+  || die "push refused (above) -- nothing tagged"
 
 exec bash scripts/release.sh

@@ -105,7 +105,7 @@ def work(tmp_path: Path) -> Path:
     git(w, "checkout", "-q", "-b", "main")
     (w / "scripts").mkdir()
     (w / "scripts" / "lib").mkdir()
-    for name in ("ship_release.sh", "bump_version.py"):
+    for name in ("ship_release.sh", "bump_version.py", "lib/release_net.sh"):
         shutil.copy(REPO / "scripts" / name, w / "scripts" / name)
     (w / "scripts" / "release.sh").write_text(RELEASE_STUB)
     (w / "pyproject.toml").write_text('[project]\nname = "x"\nversion = "1.0.0"\n')

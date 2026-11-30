@@ -8,8 +8,10 @@
 #   4. bump the Homebrew cask (version + sha256) in the tap repo
 #
 # The version is read from pyproject.toml — bump it there first. Idempotent:
-# re-running clobbers the DMG asset and re-PUTs the cask, so a partial run is
-# safe to resume.
+# re-running clobbers the DMG asset, publishes a release left a draft, and
+# re-bumps the cask, so a partial run is safe to resume. Every network step runs
+# under a deadline (scripts/lib/release_net.sh, DV.RELEASEGHBOUND): a hung
+# GitHub call ends with its step's name and this resume, exit 124.
 #
 # RELEASE RULE: a release is only cut when GitHub CI is green for the commit
 # being tagged. The only exception is credit depletion (GitHub Actions billing
@@ -61,9 +63,10 @@ ci_push_gated() {
 ci_gate() {
   local sha="$1" verdict rc=0 hook state
   echo "→ checking GitHub CI status for ${sha} (one read, never a wait)"
-  verdict="$(python3 "${DIVOOM_LOOPCTL:-$HOME/Projects/.loop/tools/loopctl.py}" ci "$sha" --repo divoom-control 2>&1)" || rc=$?
+  verdict="$(divoom_net "${DIVOOM_RELEASE_NET_TIMEOUT:-120}" "loopctl ci ${sha}" -- python3 "${DIVOOM_LOOPCTL:-$HOME/Projects/.loop/tools/loopctl.py}" ci "$sha" --repo divoom-control 2>&1)" || rc=$?
   case "$rc" in
     0) echo "  ✓ ${verdict}"; return 0 ;;
+    124) echo "${verdict}" >&2; exit 124 ;;
     3) state="still pending" ;;
     4) state="has no run yet" ;;
     75) state="unreadable: GitHub is throttled" ;;
@@ -88,7 +91,10 @@ echo "→ release ${TAG}  (repo ${REPO}, tap ${TAP})"
 
 # ── preflight ───────────────────────────────────────────────────────────────
 command -v gh >/dev/null || { echo "ERROR: gh CLI required (brew install gh)" >&2; exit 1; }
-gh auth status >/dev/null 2>&1 || { echo "ERROR: gh not authenticated — run: gh auth login" >&2; exit 1; }
+# Every network step below runs under a deadline and names its resume on expiry (DV.RELEASEGHBOUND).
+# shellcheck source=scripts/lib/release_net.sh
+. "$ROOT/scripts/lib/release_net.sh"
+divoom_net "${DIVOOM_RELEASE_NET_TIMEOUT:-120}" "gh auth status" --quiet -- gh auth status || { echo "ERROR: gh not authenticated — run: gh auth login" >&2; exit 1; }
 if [ -n "$(GIT_OPTIONAL_LOCKS=0 git status --porcelain --untracked-files=no)" ]; then
   echo "⚠ working tree has uncommitted TRACKED changes — the tag will point at HEAD," >&2
   echo "  which does not include them. Commit or stash first, or press Ctrl-C." >&2
@@ -141,7 +147,10 @@ echo "  sha256 ${SHA}"
 # ── 2. release notes: every CHANGELOG section newer than the last published
 #      release (so a catch-up release covers all of it; a normal release is just
 #      the one new section). ──────────────────────────────────────────────────
-LAST="$(gh release list --repo "$REPO" -L 1 --json tagName --jq '.[0].tagName' 2>/dev/null || true)"
+rc=0
+LAST="$(divoom_net "${DIVOOM_RELEASE_NET_TIMEOUT:-120}" "gh release list" -- gh release list --repo "$REPO" -L 1 --json tagName --jq '.[0].tagName')" || rc=$?
+[ "$rc" -ne 124 ] || exit 124   # divoom_net named the step and the resume (in the subshell)
+[ "$rc" -eq 0 ] || LAST=""      # no prior release read: the notes are this version's section
 NOTES="$(mktemp)"
 trap 'rm -f "$NOTES"' EXIT
 VER="$VERSION" LAST="${LAST#v}" python3 - > "$NOTES" <<'PY'
@@ -170,16 +179,11 @@ else
   git tag -a "$TAG" -F "$NOTES"
 fi
 echo "→ pushing tag to origin"
-git push origin "$TAG"
+divoom_net "${DIVOOM_RELEASE_PUSH_TIMEOUT:-1800}" "git push origin ${TAG}" -- git push origin "$TAG"
 
 # ── 4. GitHub release (+ DMG asset) ─────────────────────────────────────────
-if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
-  echo "→ release ${TAG} exists — clobbering the DMG asset"
-  gh release upload "$TAG" "$DMG" --repo "$REPO" --clobber
-else
-  echo "→ creating GitHub release ${TAG}"
-  gh release create "$TAG" "$DMG" --repo "$REPO" --title "$TAG" --notes-file "$NOTES"
-fi
+# scripts/lib/release_net.sh: view, then upload+publish an existing (maybe draft) release or create it.
+divoom_github_release "$TAG" "$DMG" "$REPO" "$NOTES"
 
 # ── 5. bump the Homebrew cask (version + sha256) ────────────────────────────
 # Goes through the tap's OWN gate: tap_bump.sh clones the tap, moves the version,
@@ -191,7 +195,7 @@ TAP_BUMP_ARGS=(--tap "${TAP}" --cask divoom-control --tag "${TAG}" --artifact "$
 if [ "${DRY_RUN}" = "1" ]; then
   TAP_BUMP_ARGS+=(--dry-run)
 fi
-"${GOH_DIR:-$HOME/Projects/gates_of_heck}/tools/release-kit/tap_bump.sh" "${TAP_BUMP_ARGS[@]}"
+divoom_net "${DIVOOM_RELEASE_PUSH_TIMEOUT:-1800}" "tap_bump.sh ${TAG}" -- "${GOH_DIR:-$HOME/Projects/gates_of_heck}/tools/release-kit/tap_bump.sh" "${TAP_BUMP_ARGS[@]}"
 
 echo ""
 echo "✓ released ${TAG}"
