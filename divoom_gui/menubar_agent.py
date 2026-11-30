@@ -72,9 +72,10 @@ def _spawn_menubar_agent(resolve_bundled) -> None:
         # ANCESTORS -- from the GUI the tray's "Launch Dashboard" opened, it
         # could not see that very tray, so a second one was spawned (two
         # status items, pids 42068 and 30142, 2026-11-02). The agent keeps
-        # the rule itself: it holds a single-instance lock and the newest one
-        # replaces any other (`divoom-menubar/src/single_instance.rs`), so
-        # starting one is always safe and a relaunch after a reinstall runs
+        # the rule itself: it holds a single-instance lock; a second launch of
+        # the same build is reused (it exits at once) and a different build
+        # replaces the running one (`divoom-menubar/src/single_instance.rs`),
+        # so starting one is always safe and a relaunch after a reinstall runs
         # the binary now on disk.
         binary = _resolve_menubar_binary(resolve_bundled)
         if not binary:

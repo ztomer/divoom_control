@@ -62,6 +62,19 @@ const STEP_DOWN_WITHIN: Duration = Duration::from_secs(5);
 /// Where the single-instance lock and socket live: the helpers' run
 /// directory, shared with the identity files (`divoom_client/helper_identity.py`
 /// honours the same `DIVOOM_IDENTITY_DIR` override).
+/// This launch's identity for the single-instance check: the binary on disk,
+/// the arguments, and the environment the agent relaunches the GUI with
+/// (`launch.rs`), read once at startup.
+fn launch_identity() -> String {
+    let exe = std::env::current_exe().unwrap_or_default();
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let env: Vec<(&str, Option<String>)> = ["DIVOOM_GUI_PYTHON", "DIVOOM_GUI_SCRIPT"]
+        .into_iter()
+        .map(|k| (k, std::env::var(k).ok()))
+        .collect();
+    single_instance::exe_identity(&exe, &args, &env)
+}
+
 fn run_dir() -> std::path::PathBuf {
     if let Some(d) = std::env::var_os("DIVOOM_IDENTITY_DIR").filter(|d| !d.is_empty()) {
         return d.into();
@@ -134,10 +147,16 @@ fn main() {
         }
         CliOutcome::Run => {}
     }
-    // One agent per user, the newest wins: take the instance BEFORE claiming
-    // a tray slot, asking any running agent to step down (D.HELPER).
-    let instance = match single_instance::acquire(&run_dir(), STEP_DOWN_WITHIN) {
+    // One agent per user: take the instance BEFORE claiming a tray slot. A
+    // running agent of this same build is reused (this launch exits 0); a
+    // different one is asked to step down (D.HELPER, DV.MENUBARREPLACE).
+    let identity = launch_identity();
+    let instance = match single_instance::acquire(&run_dir(), STEP_DOWN_WITHIN, &identity) {
         Ok(i) => i,
+        Err(single_instance::AcquireError::AlreadyRunning) => {
+            eprintln!("divoom-menubar: the same agent is already running; reusing it");
+            return;
+        }
         Err(e) => {
             eprintln!("divoom-menubar: not starting: {e}");
             std::process::exit(1);
