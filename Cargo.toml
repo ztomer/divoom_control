@@ -29,7 +29,7 @@ unexpected_cfgs = { level = "warn", check-cfg = ["cfg(tray_glyph_probe)"] }
 # campaign with its own review, not a lint sweep.
 all = { level = "warn", priority = -1 }
 pedantic = { level = "warn", priority = -1 }
-nursery = { level = "warn", priority = -1 }
+# nursery dropped 2026-12-01 (owner ruling #869, GOH.NONURSERY): unstable, known false positives.
 
 # One shared build directory for both crates instead of a target/ per crate.
 # Paired with .cargo/config.toml, which pins it to a repo-local ./target so the
