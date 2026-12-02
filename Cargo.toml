@@ -31,6 +31,11 @@ all = { level = "warn", priority = -1 }
 pedantic = { level = "warn", priority = -1 }
 # nursery dropped 2026-12-01 (owner ruling #869, GOH.NONURSERY): unstable, known false positives.
 
+[workspace.lints.cargo]
+# A dependency nothing uses fails the build, and a misspelt lint name with it (GOH.CARGOBLOCKADOPT).
+unused_dependencies = "deny"
+unknown_lints = "deny"
+
 # One shared build directory for both crates instead of a target/ per crate.
 # Paired with .cargo/config.toml, which pins it to a repo-local ./target so the
 # packaging scripts (setup_app.py, divoom.spec) and the runtime resolvers in
