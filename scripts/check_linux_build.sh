@@ -59,6 +59,17 @@ info "[linux] checking divoomd for $TARGET"
 # --all-targets, no -D warnings, so a Linux-only WARNING -- the exact class CI
 # denies -- passed here as long as it compiled.
 CI_LINT_ARGS=(-p divoomd --no-default-features --all-targets --locked -- -D warnings)
+# THE SDK, ASKED ONCE (GOH.SDKROOTENV). cargo-zigbuild's `zig cc` asks `xcrun --sdk macosx
+# --show-sdk-path` on every C compile while SDKROOT is unset: 414 of the 506 xcrun starts in one
+# push gate, from aws-lc-sys's build script (eslogger, 2026-12-06). goh's lib names the SDK the gate
+# already asked for (GOH_SDKROOT), or asks once when run by hand; it goes to THIS cargo, gate or
+# not, so cc-rs's `rerun-if-env-changed=SDKROOT` sees one value and the Linux build dir never
+# rebuilds for it. A caller's SDKROOT, or a DEVELOPER_DIR moved since the ask, is left alone.
+# shellcheck disable=SC1091
+[ -f "$GOH/lib/sdkroot_env.sh" ] && . "$GOH/lib/sdkroot_env.sh"
+if [ -z "${SDKROOT:-}" ] && [ -n "${GOH_SDKROOT:-}" ] && [ "${DEVELOPER_DIR:-}" = "${GOH_SDKROOT_DEV:-}" ]; then
+    export SDKROOT="$GOH_SDKROOT"
+fi
 LOG="${TMPDIR:-/tmp}/divoom_linux_check.log"
 if cargo-zigbuild clippy --target "$TARGET" "${CI_LINT_ARGS[@]}" >"$LOG" 2>&1; then
     ok "[linux] OK — divoomd lints clean for $TARGET (CI flags)"
