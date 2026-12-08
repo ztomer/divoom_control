@@ -32,7 +32,7 @@ was re-read against that tree in the 2026-11-08 rework (owner: "rework,
 rephase, harden the roadmaps"); its commit lists what was pruned and why.
 
 **Umbrella queue ids** (`~/Projects/ROADMAP-consolidated.md`) that map here:
-D3 -> P5.16; OW.89 -> P6.1;
+OW.89 -> P6.1;
 RS.DV -> P1.25; WG.LIGHTDARK -> P9.13. Each entry
 also names its queue id as `(queue: <ID>)`.
 
@@ -116,24 +116,6 @@ hardware or CLI path except the SPP co-process; released and installed.
 
 **Why second:** each item is ready the moment the owner acts; no code waits on
 hardware or another project.
-
-#### P5.16 — The menubar's menu held open through a fleet change, on screen (queue: D3)
-**Status:** BLOCKED (on a session that may take the screen)
-**Why:** P5.3 updates rows in place and rebuilds only when the set of rows
-changes (`divoom-menubar/src/menu_model.rs`); the model half is unit-tested
-and the live model is confirmed through the status item's AX help text. Since
-D.MENULIVE/D.MENUEVENT (v0.44.0) an open menu refreshes from the daemon's
-event stream through a tracking-mode run-loop source
-(`divoom-menubar/src/menu_live.rs`, unit-tested). What no agent has seen is
-the NSMenu itself staying open while a row renames: on 2026-11-01 full-screen
-control was refused ("user interrupt") and `AXPress` on the status item opens
-no menu, so there is no route from a session that must leave the owner's
-screen alone. The owner's ruling for this queue: "automate everything you
-can" -- this is the part that cannot be.
-**Done when:** the menu is held open (a real click) while `select_device`
-moves the active panel and a row renames over the socket, and two captures
-show the check and the name change in the open menu with no close/reopen,
-light and dark; or the defects found are filed.
 
 #### P6.1 — Snap adjacent panels into one surface: the hardware check
 **Status:** BLOCKED (on the owner's measurements M1-M5, a ruler and a photograph of the proving pair)
@@ -300,7 +282,7 @@ a new opinion.
   2026-10-31: "A: verdict line (Recommended)"). Option C is P5.14's question.
 - **"Automate everything you can"** (owner ruling for queue D3/D5,
   2026-11-01): a hardware or on-screen check is done by machine wherever a
-  machine can see it; what is left for the owner is named, as in P5.16.
+  machine can see it; what is left for the owner is named.
 - **The "monthly best" push is classify 18 (the cloud's Recommend gallery)
   on a 24-hour cadence**, because the content turns over daily: measured
   2026-11-07 over four days, the 10 files a panel gets share nothing with the
