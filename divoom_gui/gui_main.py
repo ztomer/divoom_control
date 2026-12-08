@@ -287,6 +287,10 @@ def main():
         except Exception as e:
             logger.warning(f"eager daemon spawn failed: {e}")
     _spawn_menubar_agent(_resolve_bundled_binary)
+    # The preview widgets' first run (DV.WIDGETFIRSTOPEN); they register their own login item then.
+    from divoom_gui.preview_widgets import open_preview_widgets_once
+
+    open_preview_widgets_once()
     # Prime TCC prompts up front from the foreground app — esp. Automation
     # (AppleScript control of Music/Spotify) for the cover-art widget, whose
     # prompt was otherwise raised invisibly by the headless daemon.
