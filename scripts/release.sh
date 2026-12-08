@@ -54,10 +54,13 @@ done
 # no verdict (4) or throttled (75) tags ADVISORY when this checkout's pre-push hook is goh's push gate
 # (the local record HEAD passed the full gate; loopctl tick re-reads the run) and refuses without one.
 # The loud way past a CI that cannot run is --skip-ci-check.
+# goh's hook shim (GOH.CLASS.ROLLOUT) names no gate: it execs goh's gates/hook.sh, which runs
+# push_gate.sh for pre-push, so either name marks the hook as goh's push gate (the shim alone was
+# read as "not gated" and refused v0.46.1 on a pending CI, 2026-12-08).
 ci_push_gated() {
   local hook
   hook="$(git rev-parse --git-path hooks/pre-push 2>/dev/null)" || return 0
-  [ -f "$hook" ] && grep -q 'push_gate\.sh' "$hook" 2>/dev/null && printf '%s' "$hook"
+  [ -f "$hook" ] && grep -qE 'gates/(push_gate|hook)\.sh' "$hook" 2>/dev/null && printf '%s' "$hook"
   return 0
 }
 ci_gate() {

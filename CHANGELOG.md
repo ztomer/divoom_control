@@ -6,6 +6,8 @@ shipped milestone (per the project planning docs).
 
 ## Unreleased
 
+- **A release over a pending CI is tagged on the push gate the repo really has (DV.WIDGETCLOCK).** `scripts/release.sh` treats a pending CI as advisory only when the pre-push hook is goh's push gate, and recognised that by the name `push_gate.sh` in the hook's bytes. goh's hook shim names no gate (it execs goh's `gates/hook.sh`, which runs the push gate), so v0.46.1's first release step refused a pending CI as ungated (2026-12-08). The check now knows the shim, and its test copies the repo's real `.githooks/pre-push` instead of a hand-written hook that pinned the old shape.
+
 ## v0.46.1 — patch release: panel-drawn channels previewed (clock as time), bundled-only login item, first-start widget open
 
 - **A panel on its clock (or any channel it draws itself) is previewed as that channel, not "No data" (DV.WIDGETCLOCK).** Owner 2026-12-08: with the panel on its clock the preview widget said "No data". The write that selects a channel names it, so the daemon now keeps it with the screen record, and `screen_previews` carries `channel`, `channel_name` and, for the clock, a `rendering`: the local time drawn at the panel's size (hours over minutes in 3x5 digits at 16 px, the full font at 32 px, scaled up beyond), marked approximate and saying it is the daemon's drawing, not the panel's own clock face. The widget shows the clock as that picture and every other channel by name ("Visualizer", "drawn by the panel"). Pinned per channel kind by `divoomd/tests/screen_previews_channels.rs`, `aPanelDrawnChannelIsShownAsThatChannel` and the widget parity fixture.

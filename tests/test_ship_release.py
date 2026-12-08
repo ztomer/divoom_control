@@ -315,9 +315,13 @@ def test_release_sh_refuses_a_ci_that_is_not_green_without_the_push_gate(release
 
 
 def push_gated(w: Path) -> None:
+    """The clone's pre-push hook is this repo's REAL one: goh's hook shim, whose bytes name no gate
+    (it execs goh's gates/hook.sh, which runs push_gate.sh for pre-push). A hand-written hook naming
+    push_gate.sh pinned the old shape and hid that release.sh no longer recognised the real one
+    (v0.46.1's release refused a pending CI on 2026-12-08)."""
     hooks = w / ".githooks"
     hooks.mkdir(exist_ok=True)
-    (hooks / "pre-push").write_text('#!/bin/sh\nexec bash "$GOH/gates/push_gate.sh" "$@"\n')
+    shutil.copy(REPO / ".githooks" / "pre-push", hooks / "pre-push")
     git(w, "config", "core.hooksPath", ".githooks")
 
 
