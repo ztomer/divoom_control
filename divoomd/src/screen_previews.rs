@@ -221,7 +221,7 @@ fn channel_fields(
 }
 
 /// The entry's `state` and, for every state without pixels, why.
-fn state_of(connected: bool, screen: Option<&Screen>) -> (&'static str, Option<String>) {
+pub(crate) fn state_of(connected: bool, screen: Option<&Screen>) -> (&'static str, Option<String>) {
     if !connected {
         return (
             "offline",

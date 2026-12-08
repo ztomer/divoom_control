@@ -139,6 +139,8 @@ mod reply_shape_scan_tests;
 pub mod reported_panels;
 pub mod response;
 pub mod screen_channel;
+#[cfg(test)]
+mod screen_channel_tests;
 pub mod screen_previews;
 pub mod secret_store;
 pub mod settings_devices;
