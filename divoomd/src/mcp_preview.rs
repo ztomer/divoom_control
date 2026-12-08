@@ -35,7 +35,7 @@ pub fn catalog() -> Vec<Value> {
             ("devices", "array"),
         ],
         "What each panel is showing, as the daemon put it there: one entry per panel with its \
-         state and reason (frame, nothing_sent, device_rendered, undecoded, offline), and every \
+         state and reason (frame, nothing_sent, device_rendered, undecoded, offline, not_linked), and every \
          frame as an image (frame.image is its index in the reply's content). Sends nothing to \
          any panel.",
         &json!({"type":"object","properties":{}}),

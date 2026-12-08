@@ -241,3 +241,44 @@ async fn reading_previews_sends_nothing_to_any_panel() {
     let after = ask(&d, "mock_sent", json!({ "mac": MAC })).await;
     assert_eq!(before, after, "a read is not a write");
 }
+
+/// DV.WIDGETUNLINKED: a panel the daemon remembers (its `links.json`) but does
+/// not hold right now -- paired, the restore failed, out of range -- still gets
+/// an entry, so its widget is an honest placeholder rather than missing.
+#[tokio::test]
+async fn a_remembered_panel_the_fleet_does_not_hold_is_listed_as_not_linked() {
+    let d = linked(&[(MAC, "Ditoo-Pro")]).await;
+    d.links
+        .remember_link(
+            "SCREEN_UNLINKED",
+            json!({ "mac": "SCREEN_UNLINKED", "device_name": "Pixoo64-shelf" }),
+        )
+        .await;
+
+    let all = ask(&d, "screen_previews", json!({})).await;
+    let devices = all["devices"].as_array().expect("devices");
+    assert_eq!(devices.len(), 2, "every paired panel has an entry: {all}");
+    let u = devices
+        .iter()
+        .find(|got| got["id"] == json!("SCREEN_UNLINKED"))
+        .expect("the remembered panel is listed");
+    assert_absent(u, "not_linked");
+    assert_eq!(u["name"], json!("Pixoo64-shelf"), "{u}");
+    assert_eq!(u["connected"], json!(false), "{u}");
+    assert_eq!(u["width"], json!(64), "its size from its name: {u}");
+    assert!(
+        u["reason"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("not linked"),
+        "{u}"
+    );
+    // Asked for by id it answers the same entry, not "unknown device".
+    assert_absent(&entry(&d, "SCREEN_UNLINKED").await, "not_linked");
+    // The held panel is listed once, not again as unlinked.
+    d.links
+        .remember_link(MAC, json!({ "mac": MAC, "device_name": "Ditoo-Pro" }))
+        .await;
+    let all = ask(&d, "screen_previews", json!({})).await;
+    assert_eq!(all["devices"].as_array().map(Vec::len), Some(2), "{all}");
+}

@@ -121,6 +121,22 @@
        "height": 16,
        "frames": 1
       }
+     },
+     {
+      "id": "EE:00:00:00:00:0E",
+      "name": "Pixoo64-shelf",
+      "connected": false,
+      "selected": false,
+      "model": "Pixoo64",
+      "width": 64,
+      "height": 64,
+      "model_source": "name",
+      "state": "not_linked",
+      "reason": "paired with this Mac but not linked to the daemon now (out of range, off, or its reconnect failed); connect it in Divoom to see its preview",
+      "source": null,
+      "at_ms": null,
+      "age_s": null,
+      "frame": null
      }
     ]
    },
@@ -169,6 +185,13 @@
       "state": "unavailable",
       "why": "the panel's preview state is offline",
       "tip": "DD:00:00:00:00:0D: the panel's preview state is offline"
+     },
+     {
+      "id": "com.divoom.control.preview.ee-00-00-00-00-0e",
+      "headline": "Pixoo64-shelf",
+      "state": "unavailable",
+      "why": "paired with this Mac but not linked to the daemon now (out of range, off, or its reconnect failed); connect it in Divoom to see its preview",
+      "tip": "Pixoo64-shelf, Pixoo64, 64x64: paired with this Mac but not linked to the daemon now (out of range, off, or its reconnect failed); connect it in Divoom to see its preview"
      }
     ]
    }

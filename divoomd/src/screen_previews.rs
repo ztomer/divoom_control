@@ -13,7 +13,8 @@
 //! `nothing_sent` (linked, but the daemon has not drawn on it since the link
 //! came up), `device_rendered` (the panel draws it itself: a clock, a light,
 //! text, a stored design or gallery page) or `undecoded` (a pre-encoded blob
-//! the daemon streamed without decoding). Only `state: "frame"` carries
+//! the daemon streamed without decoding) or `not_linked` (remembered in
+//! `links.json` but not held now, DV.WIDGETUNLINKED). Only `state: "frame"` carries
 //! pixels. A transient notification overlay is not recorded: the panel goes
 //! back to what it showed before it.
 
@@ -29,10 +30,16 @@ const UNDECODED_METHODS: &[&str] = &["stream_animation_8b", "push_animation", "s
 
 /// `screen_previews {mac?}`: one entry per panel, or only `mac`'s.
 pub(crate) async fn cmd_screen_previews(daemon: &Daemon, req: &Request) -> Value {
-    let devices = match req.args.get("mac").and_then(Value::as_str) {
+    let asked = req.args.get("mac").and_then(Value::as_str);
+    let devices = match asked {
         Some(m) => match daemon.fleet.known(m).await {
             Ok(d) => vec![d],
-            Err(e) => return e.reply(),
+            Err(e) => {
+                return match unlinked(daemon, Some(m)).await.pop() {
+                    Some(u) => json!({ "success": true, "now_ms": now_ms(), "devices": [u] }),
+                    None => e.reply(),
+                }
+            }
         },
         None => daemon.fleet.all().await,
     };
@@ -41,7 +48,60 @@ pub(crate) async fn cmd_screen_previews(daemon: &Daemon, req: &Request) -> Value
     for d in devices {
         out.push(entry(daemon, &d, now).await);
     }
+    if asked.is_none() {
+        out.extend(unlinked(daemon, None).await);
+    }
     json!({ "success": true, "now_ms": now, "devices": out })
+}
+
+/// DV.WIDGETUNLINKED: the panels this daemon remembers linking (`links.json`)
+/// that the fleet does not hold now -- the restore failed, the panel is out of
+/// range or off -- each as a `not_linked` entry (the state `divoom-control preview` gives a panel only its settings name), so a paired panel is never
+/// silently missing from a list that claims to be every panel (house rule
+/// #12). `only` narrows it to one id.
+async fn unlinked(daemon: &Daemon, only: Option<&str>) -> Vec<Value> {
+    let mut out = Vec::new();
+    for link in daemon.links.snapshot().await.links {
+        if only.is_some_and(|m| !m.eq_ignore_ascii_case(&link.id))
+            || daemon.fleet.get(&link.id).await.is_some()
+        {
+            continue;
+        }
+        let name = ["device_name", "name"]
+            .iter()
+            .find_map(|k| link.args.get(*k).and_then(Value::as_str))
+            .unwrap_or_default()
+            .to_string();
+        let mut panel = Map::new();
+        if !name.is_empty() {
+            panel = crate::panel_model::from_name(Some(&name))
+                .fields()
+                .as_object()
+                .cloned()
+                .unwrap_or_default();
+        }
+        let mut e = Map::new();
+        e.insert("id".into(), json!(link.id));
+        e.insert("name".into(), json!(name));
+        e.insert("connected".into(), json!(false));
+        e.insert("selected".into(), json!(daemon.fleet.is_selected(&link.id)));
+        for k in ["model", "width", "height", "model_source"] {
+            e.insert(k.into(), panel.get(k).cloned().unwrap_or(Value::Null));
+        }
+        e.insert("state".into(), json!("not_linked"));
+        e.insert(
+            "reason".into(),
+            json!(
+                "paired with this Mac but not linked to the daemon now (out of range, off, \
+                 or its reconnect failed); connect it in Divoom to see its preview"
+            ),
+        );
+        for k in ["frame", "source", "at_ms", "age_s"] {
+            e.insert(k.into(), Value::Null);
+        }
+        out.push(Value::Object(e));
+    }
+    out
 }
 
 /// One panel's entry: who it is, how big, and what its screen shows.

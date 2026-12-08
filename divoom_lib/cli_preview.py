@@ -9,9 +9,10 @@ Every entry carries ``state``; only ``state == "frame"`` carries pixels. Every
 other state carries a ``reason`` and ``frame: null``, so a widget can never
 draw an absent screen as a blank image that looks like data (house rule #12).
 States the daemon reports: ``frame``, ``nothing_sent``, ``device_rendered``,
-``undecoded``, ``offline``. States this command adds, for panels the daemon
-cannot speak for: ``not_linked`` (registered in the app's settings, but the
-daemon holds no link to it), ``unknown`` (``--mac`` named a panel the daemon
+``undecoded``, ``offline``, ``not_linked`` (remembered in the daemon's
+``links.json`` but not held now, DV.WIDGETUNLINKED). States this command adds,
+for panels the daemon cannot speak for: ``not_linked`` (registered in the
+app's settings, but the daemon holds no link to it), ``unknown`` (``--mac`` named a panel the daemon
 has never linked), ``daemon_not_running``, ``daemon_unsupported`` (the
 running daemon predates ``screen_previews``) and ``error`` (a running daemon
 refused ``screen_previews`` for another reason; ``reason`` carries its error,
