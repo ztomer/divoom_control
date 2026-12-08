@@ -83,7 +83,7 @@ minilzo-rs = "0.6"
 # Unix seconds -> ISO dates for the hot-channel snapshots (civil_time.rs);
 # replaced a hand-rolled Hinnant civil_from_days (DV.JIFFTIME). No time zones
 # are read, so the tz/tzdb default features stay off.
-jiff = { version = "1.1", default-features = false, features = ["std"] }
+jiff = { version = "1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
 
 # Now-playing + album artwork as real bytes (macOS MediaRemote via an
 # entitled perl host). Replaces the AppleScript + iTunes-Search guessing.

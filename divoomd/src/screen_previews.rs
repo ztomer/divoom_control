@@ -90,7 +90,15 @@ async fn unlinked(daemon: &Daemon, only: Option<&str>) -> Vec<Value> {
                  or its reconnect failed); connect it in Divoom to see its preview"
             ),
         );
-        for k in ["frame", "source", "at_ms", "age_s"] {
+        for k in [
+            "frame",
+            "source",
+            "at_ms",
+            "age_s",
+            "channel",
+            "channel_name",
+            "rendering",
+        ] {
             e.insert(k.into(), Value::Null);
         }
         out.push(Value::Object(e));
@@ -167,6 +175,7 @@ async fn entry(daemon: &Daemon, d: &Device, now: u64) -> Value {
         _ => Value::Null,
     };
     e.insert("frame".into(), frame);
+    channel_fields(&mut e, connected, screen.as_ref(), &panel);
     let (source, at, age) = match (&screen, connected) {
         (Some(s), true) => (
             json!(s.source),
@@ -181,6 +190,34 @@ async fn entry(daemon: &Daemon, d: &Device, now: u64) -> Value {
     e.insert("at_ms".into(), at);
     e.insert("age_s".into(), age);
     Value::Object(e)
+}
+
+/// DV.WIDGETCLOCK: the channel a panel-drawn screen is on (`channel`, its
+/// `channel_name`) and, for the clock, the daemon's own drawing of it
+/// (`rendering`, marked approximate); null where there is none.
+fn channel_fields(
+    e: &mut Map<String, Value>,
+    connected: bool,
+    screen: Option<&Screen>,
+    panel: &Value,
+) {
+    let channel = screen
+        .filter(|s| connected && s.shown == Shown::DeviceRendered)
+        .and_then(|s| s.channel);
+    let size = |k: &str| {
+        panel[k]
+            .as_i64()
+            .and_then(|v| i32::try_from(v).ok())
+            .unwrap_or(16)
+    };
+    let rendering =
+        channel.and_then(|c| crate::screen_channel::rendering(c, size("width"), size("height")));
+    e.insert("channel".into(), json!(channel));
+    e.insert(
+        "channel_name".into(),
+        json!(channel.and_then(crate::screen_channel::name)),
+    );
+    e.insert("rendering".into(), rendering.unwrap_or(Value::Null));
 }
 
 /// The entry's `state` and, for every state without pixels, why.
@@ -205,10 +242,21 @@ fn state_of(connected: bool, screen: Option<&Screen>) -> (&'static str, Option<S
         Shown::Frame { .. } => ("frame", None),
         Shown::DeviceRendered => (
             "device_rendered",
-            Some(format!(
-                "the panel draws this itself ({}); the daemon holds no pixels for it",
-                s.source
-            )),
+            Some(match s.channel.and_then(crate::screen_channel::name) {
+                Some("Clock") => format!(
+                    "the panel draws its Clock channel itself ({}); this preview is the time as \
+                     the daemon draws it, not the panel's own clock face",
+                    s.source
+                ),
+                Some(name) => format!(
+                    "the panel draws its {name} channel itself ({}); the daemon holds no pixels for it",
+                    s.source
+                ),
+                None => format!(
+                    "the panel draws this itself ({}); the daemon holds no pixels for it",
+                    s.source
+                ),
+            }),
         ),
         Shown::Undecoded => (
             "undecoded",
@@ -240,7 +288,8 @@ pub(crate) async fn after_device_call(device: &Device, req: &Request, sink: &Sin
             device.record_screen(s);
         }
     } else if repaints {
-        device.record_screen(no_pixels(&method));
+        let channel = crate::screen_channel::of_call(&method, req);
+        device.record_screen(no_pixels(&method).on(channel));
     }
 }
 
@@ -288,7 +337,8 @@ pub(crate) async fn after_wall_call(daemon: &Daemon, req: &Request) {
             // A slot whose image write failed keeps its record: it was not
             // repainted by this call.
             (true, None) => {}
-            (false, _) => device.record_screen(no_pixels(&method)),
+            (false, _) => device
+                .record_screen(no_pixels(&method).on(crate::screen_channel::of_call(&method, req))),
         }
     }
 }
@@ -297,5 +347,6 @@ pub(crate) async fn after_wall_call(daemon: &Daemon, req: &Request) {
 /// page) is repainting `device` with something the daemon has no pixels for.
 /// Called before the write: an unknown screen is the honest claim either way.
 pub(crate) fn mark_device_rendered(device: &Device, source: &str) {
-    device.record_screen(Screen::new(source, Shown::DeviceRendered));
+    let channel = crate::screen_channel::of_source(source);
+    device.record_screen(Screen::new(source, Shown::DeviceRendered).on(channel));
 }

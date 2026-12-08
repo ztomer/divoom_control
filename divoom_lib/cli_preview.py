@@ -72,6 +72,9 @@ ENTRY_KEYS = (
     "at_ms",
     "age_s",
     "frame",
+    "channel",
+    "channel_name",
+    "rendering",
 )
 
 _EXT = {"image/png": "png", "image/gif": "gif"}
@@ -207,6 +210,18 @@ def widget_reading(answer: dict, taken: float) -> dict:
             w["state"] = "value"
             w["image"] = {"data_url": frame["data_url"], "pixelated": True}
             w["tip"] = _tip(d, None)
+        elif d.get("state") == "device_rendered" and d.get("channel_name"):
+            # DV.WIDGETCLOCK: a channel the panel draws itself is shown as that channel: the
+            # daemon's drawing of it where it has one (the clock's time), else its name.
+            why = d.get("reason") or f"the panel draws its {d['channel_name']} channel itself"
+            drawn = (d.get("rendering") or {}).get("data_url")
+            w["state"] = "value"
+            if drawn:
+                w["image"] = {"data_url": drawn, "pixelated": True}
+            else:
+                w["headline"] = d["channel_name"]
+                w["detail"] = "drawn by the panel"
+            w["tip"] = _tip(d, why)
         else:
             w["state"] = "failed" if d.get("state") in _FAILED_STATES else "unavailable"
             w["why"] = d.get("reason") or f"the panel's preview state is {d.get('state')}"

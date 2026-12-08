@@ -142,3 +142,30 @@ def test_the_widget_app_parity_fixture_is_this_mapping():
     fixture = json.loads((Path(__file__).parents[1] / "widget/Tests/Fixtures/preview_widget_parity.json").read_text())
     for case in fixture["cases"]:
         assert widget_reading(case["answer"], fixture["taken"]) == case["reading"], case["name"]
+
+
+def test_a_panel_drawn_channel_is_shown_as_that_channel():
+    """DV.WIDGETCLOCK: the clock is the daemon's drawing of the time, every other channel its
+    name; an older daemon that names no channel keeps the honest placeholder."""
+    png = "data:image/png;base64,iVBORw0KGgo="
+
+    def one(**extra):
+        d = {
+            "id": "AA:00",
+            "name": "Ditoo",
+            "width": 16,
+            "height": 16,
+            "state": "device_rendered",
+            "reason": "the panel draws it",
+            "source": "switch_channel",
+            **extra,
+        }
+        return widget_reading({"devices": [d]}, 1.0)["widgets"][0]
+
+    clock = one(channel="clock", channel_name="Clock", rendering={"data_url": png})
+    assert (clock["state"], clock["image"]["data_url"], clock["headline"]) == ("value", png, "Ditoo")
+    named = one(channel="visualizer", channel_name="Visualizer", rendering=None)
+    assert (named["state"], named["headline"], named["detail"]) == ("value", "Visualizer", "drawn by the panel")
+    assert "image" not in named and "Ditoo" in named["tip"]
+    old = one()
+    assert (old["state"], old["why"]) == ("unavailable", "the panel draws it")

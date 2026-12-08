@@ -42,6 +42,9 @@ pub struct Screen {
     pub source: String,
     /// Milliseconds since the Unix epoch.
     pub at_ms: u64,
+    /// The channel a panel-drawn screen is on (`crate::screen_channel`), when
+    /// the write that put it there names one (DV.WIDGETCLOCK).
+    pub channel: Option<&'static str>,
 }
 
 /// Milliseconds since the Unix epoch, now.
@@ -88,7 +91,15 @@ impl Screen {
             shown,
             source: source.to_string(),
             at_ms: now_ms(),
+            channel: None,
         }
+    }
+
+    /// This record, on `channel`.
+    #[must_use]
+    pub fn on(mut self, channel: Option<&'static str>) -> Self {
+        self.channel = channel;
+        self
     }
 }
 

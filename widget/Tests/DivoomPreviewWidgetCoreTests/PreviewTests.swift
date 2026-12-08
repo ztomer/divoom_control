@@ -38,6 +38,27 @@ private struct Expectation {
         #expect(reading.refusal == nil)
     }
 
+    /// DV.WIDGETCLOCK: a channel the panel draws itself is never "No data": the clock is the
+    /// daemon's drawing of the time, every other channel its name; an older daemon that names no
+    /// channel keeps the honest placeholder.
+    @Test func aPanelDrawnChannelIsShownAsThatChannel() throws {
+        func widget(_ extra: String) throws -> WidgetReading.Widget {
+            let device = #"{"id":"AA:00","name":"Ditoo","width":16,"height":16,"state":"device_rendered","#
+                + #""reason":"the panel draws it","source":"switch_channel"\#(extra)}"#
+            let reply = Data(#"{"success":true,"devices":[\#(device)]}"#.utf8)
+            return try DaemonRun.answered(reply).reading(taken: 1).get().widgets[0]
+        }
+        let clock = try widget(#","channel":"clock","channel_name":"Clock","rendering":{"data_url":"\#(png)"}"#)
+        #expect(clock.state == .value && clock.image?.dataURL == png && clock.headline == "Ditoo")
+        #expect(PreviewPicture.drawsPicture(clock))
+        let named = try widget(#","channel":"visualizer","channel_name":"Visualizer","rendering":null"#)
+        #expect(named.state == .value && named.image == nil)
+        #expect(named.headline == "Visualizer" && named.detail == "drawn by the panel")
+        #expect(named.tip?.contains("Ditoo") == true)
+        let old = try widget("")
+        #expect(old.state == .unavailable && old.why == "the panel draws it")
+    }
+
     @Test func everyFailureSaysWhyInWords() {
         let runs: [Expectation] = [
             Expectation(run: .unreachable("/tmp/x.sock: No such file"), state: .unavailable,
@@ -67,7 +88,7 @@ private struct Expectation {
         let fixture = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         let taken = try #require(fixture["taken"] as? Double)
         let cases = try #require(fixture["cases"] as? [[String: Any]])
-        #expect(cases.count == 2)
+        #expect(cases.count == 3)
         for item in cases {
             let answer = try JSONSerialization.data(withJSONObject: try #require(item["answer"]))
             let expected = try WidgetReading.read(JSONSerialization.data(withJSONObject: try #require(item["reading"]))).get()

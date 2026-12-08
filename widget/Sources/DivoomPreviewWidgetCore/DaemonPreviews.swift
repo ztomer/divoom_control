@@ -77,6 +77,16 @@ public enum DaemonPreviews {
                     id: id, state: .value, headline: headline,
                     tip: tip(device, rawID: rawID, why: nil),
                     image: WidgetReading.Image(dataURL: url, pixelated: true)))
+            } else if state == "device_rendered", let channel = text(device["channel_name"]) {
+                // DV.WIDGETCLOCK: a channel the panel draws itself is shown as that channel: the
+                // daemon's drawing of it where it has one (the clock's time), else its name.
+                let why = text(device["reason"]) ?? "the panel draws its \(channel) channel itself"
+                let drawn = (device["rendering"] as? [String: Any]).flatMap { text($0["data_url"]) }
+                widgets.append(WidgetReading.Widget(
+                    id: id, state: .value, headline: drawn == nil ? channel : headline,
+                    detail: drawn == nil ? "drawn by the panel" : nil,
+                    tip: tip(device, rawID: rawID, why: why),
+                    image: drawn.map { WidgetReading.Image(dataURL: $0, pixelated: true) }))
             } else {
                 let why = text(device["reason"]) ?? "the panel's preview state is \(state)"
                 widgets.append(WidgetReading.Widget(

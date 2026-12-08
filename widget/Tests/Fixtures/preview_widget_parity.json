@@ -216,6 +216,110 @@
      }
     ]
    }
+  },
+  {
+   "name": "device-rendered channels",
+   "answer": {
+    "success": true,
+    "now_ms": 1,
+    "devices": [
+     {
+      "connected": true,
+      "selected": null,
+      "model": "DITOO",
+      "width": 16,
+      "height": 16,
+      "model_source": null,
+      "frame": null,
+      "at_ms": null,
+      "age_s": 3.0,
+      "id": "AA:00:00:00:00:0C",
+      "name": "Ditoo-clock",
+      "state": "device_rendered",
+      "source": "switch_channel",
+      "reason": "the panel draws its Clock channel itself (switch_channel); this preview is the time as the daemon draws it, not the panel's own clock face",
+      "channel": "clock",
+      "channel_name": "Clock",
+      "rendering": {
+       "of": "clock",
+       "data_url": "data:image/png;base64,iVBORw0KGgo=",
+       "mime": "image/png",
+       "width": 16,
+       "height": 16,
+       "frames": 1,
+       "time": "14:03",
+       "approximate": true,
+       "what": "the time as the daemon draws it"
+      }
+     },
+     {
+      "connected": true,
+      "selected": null,
+      "model": "DITOO",
+      "width": 16,
+      "height": 16,
+      "model_source": null,
+      "frame": null,
+      "at_ms": null,
+      "age_s": 3.0,
+      "id": "AA:00:00:00:00:0D",
+      "name": "Ditoo-eq",
+      "state": "device_rendered",
+      "source": "switch_channel",
+      "reason": "the panel draws its Visualizer channel itself (switch_channel); the daemon holds no pixels for it",
+      "channel": "visualizer",
+      "channel_name": "Visualizer",
+      "rendering": null
+     },
+     {
+      "connected": true,
+      "selected": null,
+      "model": "DITOO",
+      "width": 16,
+      "height": 16,
+      "model_source": null,
+      "frame": null,
+      "at_ms": null,
+      "age_s": 3.0,
+      "id": "AA:00:00:00:00:0E",
+      "name": "Ditoo-old",
+      "state": "device_rendered",
+      "source": "show_text",
+      "reason": "the panel draws this itself (show_text); the daemon holds no pixels for it"
+     }
+    ]
+   },
+   "reading": {
+    "v": 1,
+    "owner": "com.divoom.control",
+    "taken": 100.0,
+    "widgets": [
+     {
+      "id": "com.divoom.control.preview.aa-00-00-00-00-0c",
+      "headline": "Ditoo-clock",
+      "state": "value",
+      "image": {
+       "data_url": "data:image/png;base64,iVBORw0KGgo=",
+       "pixelated": true
+      },
+      "tip": "Ditoo-clock, DITOO, 16x16: the panel draws its Clock channel itself (switch_channel); this preview is the time as the daemon draws it, not the panel's own clock face"
+     },
+     {
+      "id": "com.divoom.control.preview.aa-00-00-00-00-0d",
+      "headline": "Visualizer",
+      "state": "value",
+      "detail": "drawn by the panel",
+      "tip": "Ditoo-eq, DITOO, 16x16: the panel draws its Visualizer channel itself (switch_channel); the daemon holds no pixels for it"
+     },
+     {
+      "id": "com.divoom.control.preview.aa-00-00-00-00-0e",
+      "headline": "Ditoo-old",
+      "state": "unavailable",
+      "why": "the panel draws this itself (show_text); the daemon holds no pixels for it",
+      "tip": "Ditoo-old, DITOO, 16x16: the panel draws this itself (show_text); the daemon holds no pixels for it"
+     }
+    ]
+   }
   }
  ]
 }

@@ -138,6 +138,7 @@ mod reply_code_sweep_tests;
 mod reply_shape_scan_tests;
 pub mod reported_panels;
 pub mod response;
+pub mod screen_channel;
 pub mod screen_previews;
 pub mod secret_store;
 pub mod settings_devices;
