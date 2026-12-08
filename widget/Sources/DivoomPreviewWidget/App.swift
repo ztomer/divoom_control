@@ -80,11 +80,44 @@ final class PreviewModel: ObservableObject {
     @Published var taken: Date
     @Published var docked: Bool
     weak var panel: WidgetPanel?
+    /// What the reading said; `widget` is it as drawn now (one frame of an animation).
+    private(set) var source: WidgetReading.Widget
+    private var animation: Task<Void, Never>?
 
     init(widget: WidgetReading.Widget, taken: Date, docked: Bool) {
         self.widget = widget
+        self.source = widget
         self.taken = taken
         self.docked = docked
+        play(widget)
+    }
+
+    /// Draw `reading`; a GIF of several frames is played at its own delays (DV.WIDGETGIFFRAMES), since
+    /// SpaceBarKit's image shows a GIF's first frame only. An unchanged reading is not replayed.
+    func play(_ reading: WidgetReading.Widget) {
+        source = reading
+        animation?.cancel()
+        animation = nil
+        guard let url = reading.image?.dataURL, let gif = GifAnimation(dataURL: url) else {
+            if widget != reading { widget = reading }
+            return
+        }
+        widget = gif.widget(reading, frame: 0)
+        animation = Task { @MainActor [weak self] in
+            let clock = ContinuousClock()
+            let start = clock.now
+            var elapsed: TimeInterval { (clock.now - start) / .seconds(1) }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(gif.untilNext(after: elapsed)))
+                guard !Task.isCancelled, let self else { return }
+                self.widget = gif.widget(reading, frame: gif.index(at: elapsed))
+            }
+        }
+    }
+
+    func stop() {
+        animation?.cancel()
+        animation = nil
     }
 }
 
@@ -240,13 +273,14 @@ final class WidgetAppDelegate: NSObject, NSApplicationDelegate {
         for id in plan.close {
             guard let widget = open.removeValue(forKey: id) else { continue }
             widget.dock.stop()
+            widget.model.stop()
             widget.panel.close()
             order.removeAll { $0 == id }
         }
         for widget in plan.update {
             guard let model = open[widget.id]?.model else { continue }
             // An unchanged reading is not re-applied, so an animated preview does not restart.
-            if model.widget != widget { model.widget = widget }
+            if model.source != widget { model.play(widget) }
             if model.taken != taken { model.taken = taken }
         }
         for widget in plan.create { create(widget, taken: taken) }
