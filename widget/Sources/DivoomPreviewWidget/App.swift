@@ -210,7 +210,8 @@ final class WidgetAppDelegate: NSObject, NSApplicationDelegate {
     private var lastGood: WidgetReading?
     private var reading = false
     private var timer: Timer?
-    private let loginItem = LoginItem(service: MainAppLoginItem())
+    private let loginItem = LoginItem(service: BundledLoginItem(MainAppLoginItem(), bundle: Bundle.main.bundleURL,
+                                                                bundleID: Bundle.main.bundleIdentifier))
     private lazy var actions = WidgetActions(
         refresh: { [weak self] in self?.refresh() },
         setFrame: { [weak self] in self?.setFrame($0) },
@@ -288,7 +289,8 @@ final class WidgetAppDelegate: NSObject, NSApplicationDelegate {
 
     private func create(_ widget: WidgetReading.Widget, taken: Date) {
         let id = widget.id
-        let model = PreviewModel(widget: widget, taken: taken, docked: WidgetSettings.docked(id))
+        let model = PreviewModel(widget: widget, taken: taken,
+                                 docked: PanelSet.rides(id, chosen: WidgetSettings.docked(id)))
         let panel = WidgetPanel(id: id, content: PreviewRoot(model: model, app: app, actions: actions))
         model.panel = panel
         if !panel.hasRememberedPlace { place(panel, index: order.count) }
@@ -316,12 +318,14 @@ final class WidgetAppDelegate: NSObject, NSApplicationDelegate {
     /// A drag was let go: whether the widget rides the SpaceBar is now its dock client's answer.
     private func landed(_ id: String) {
         guard let widget = open[id] else { return }
+        if widget.dock.rides, !PanelSet.rides(id, chosen: true) { widget.dock.leave() }
         WidgetSettings.setDocked(id, widget.dock.rides)
         widget.model.docked = widget.dock.rides
     }
 
-    private func setDocked(_ id: String, _ docked: Bool) {
+    private func setDocked(_ id: String, _ chosen: Bool) {
         guard let widget = open[id] else { return }
+        let docked = PanelSet.rides(id, chosen: chosen)
         WidgetSettings.setDocked(id, docked)
         widget.model.docked = docked
         if docked { widget.dock.join() } else { widget.dock.leave() }

@@ -82,6 +82,13 @@ public enum PanelSet {
         return plan
     }
 
+    /// Whether a widget rides the SpaceBar: the user's choice, except for the no-panel placeholder,
+    /// which never docks (DV.WIDGETTERMINAL): it closes once a panel is listed, and a docked Loading
+    /// tile would sit beside the real panels until then.
+    public static func rides(_ id: String, chosen: Bool) -> Bool {
+        chosen && id != PreviewFold.placeholderID
+    }
+
     static func headline(of id: String) -> String {
         String(id.dropFirst(PreviewFold.placeholderID.count + 1))
     }

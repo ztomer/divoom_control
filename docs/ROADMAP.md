@@ -8,7 +8,7 @@ in git history: the last full version before the 2026-11-07 rework is
 `git show 1c13851:docs/ROADMAP.md`, and the one before the 2026-10-14
 rephase is `git show a8a848d:docs/ROADMAP.md`.
 
-**How to read the Plan.** Stages run in EXECUTION order: Stage 1 is what an
+**How to read the Plan.** Stages run in EXECUTION order: Phase 1 is what an
 agent can do now, top to bottom; the stages after it wait on something
 outside the agent's hands, and each names what. An item's id (`P<n>.<m>`) is
 kept from the phase that opened it, so commits and the umbrella queue that
@@ -21,8 +21,8 @@ cite it still resolve; the stage it sits in is where it is worked. Statuses:
 | `DECISION (owner)` | Needs the owner's call before any code. |
 | `WATCH` | Nothing to do until an outside event; the trigger is named. |
 
-`tests/test_roadmap_shape.py` enforces that shape: every item has a status and a
-**Done when**, no dependency points at a later phase id, and every repo path
+`tests/test_roadmap_shape.py` enforces that shape: every item has a status and its
+closing clause, no dependency points at a later phase id, and every repo path
 cited anywhere in this file exists. Landed items are deleted from the Plan, never
 given a done marker -- that marker is refused.
 
@@ -36,20 +36,39 @@ OW.89 -> P6.1;
 RS.DV -> P1.25; WG.LIGHTDARK -> P9.13. Each entry
 also names its queue id as `(queue: <ID>)`.
 
-**Phase order** (dependency first, then value): Stage 1 needs only an agent;
-Stage 2 needs the owner's hands, eyes or call; Stage 3 needs hardware; Stage 4
-needs data to arrive; Stage 5 needs another project to move first.
+**Phase order** (dependency first, then value): Phase 1 needs only an agent;
+Phase 2 needs the owner's hands, eyes or call; Phase 3 needs hardware; Phase 4
+needs data to arrive; Phase 5 needs another project to move first.
 
 ---
 
 ## Plan
 
-### Stage 1 — agent-runnable, in execution order
+### Phase 1 — agent-runnable, in execution order
 
 **Why first:** nothing outside the agent blocks it. **Goal:** main green in
 CI, releases tag only main, the dependency graph current, and the per-panel
-model finished. **Exit:** every Stage 1 item deleted. The divoom gate runs 8
+model finished. **Exit:** every Phase 1 item deleted. The divoom gate runs 8
 camoufox browsers (~8 GB): run it once per landing, never in a loop.
+
+#### P5.18 — The preview widget opens a terminal instead of Divoom Control and shows no device (queue: DV.WIDGETTERMINAL)
+**Status:** OPEN
+**Why:** owner, 2026-12-04: "the widget open a terminal session instead of
+divoom control and shows nothing. It should show a connected device
+preview". Read so far: the widget's own "Open Divoom" item resolves
+`com.divoom.control` to `/Applications/Divoom.app`, an arm64 app bundle, so the
+terminal comes from another path (the widget's launch, its click, or a
+LaunchAgent that starts a bare binary); which one is the first thing to read.
+**Read 2026-12-08 (DV.WIDGETTERMINAL):** `sfltool dumpbtm` lists an enabled login item
+whose URL is a lane's bare `.build/out/Products/Debug/DivoomPreviewWidget`: a bare build reached
+SpaceBarKit's first-launch `SMAppService.mainApp` registration, and macOS opens a bare executable at
+login in Terminal. The widget now registers only from an app bundle (`LoginItemHome`), and the
+no-panel placeholder never docks. Left: the stale item itself, which only that binary can unregister.
+**Done when:** clicking the installed widget (and its "Open Divoom" item)
+brings up Divoom Control and never a terminal, and with a panel connected the
+widget face is that panel's live preview; with none connected it says so,
+distinct from loading and from a daemon it cannot reach. Each proven by a
+test watched red first and read on the installed widget at real scale.
 
 #### P1.23 — The dependency graph is current
 **Status:** OPEN
@@ -112,7 +131,7 @@ daemon IPC client live in Rust (`divoomd` or a `divoom-cli` crate),
 byte-equal to the Python on recorded frames, with no Python left on the
 hardware or CLI path except the SPP co-process; released and installed.
 
-### Stage 2 — owner-gated (the owner's hands, eyes or call)
+### Phase 2 — owner-gated (the owner's hands, eyes or call)
 
 **Why second:** each item is ready the moment the owner acts; no code waits on
 hardware or another project.
@@ -150,7 +169,7 @@ Sync Now"), so the difference is visible, not solved.
 panel's Hot pull, or the stored Recommend push) or kept both, recorded here
 with the date.
 
-### Stage 3 — hardware-gated (a panel, a capture, or a trace)
+### Phase 3 — hardware-gated (a panel, a capture, or a trace)
 
 #### P9.1 — `search_weather_city` fails server-side
 **Status:** BLOCKED (on a capture of the official app's city search)
@@ -207,7 +226,7 @@ stored (then the read comes back for that model and the run reports the store
 CONFIRMED), or the owner says the art is on the panel and this item is
 deleted.
 
-### Stage 4 — time-gated (waits for the data to arrive)
+### Phase 4 — time-gated (waits for the data to arrive)
 
 #### P9.9 — The magic-26 family's other frame flags are not read
 **Status:** WATCH
@@ -224,7 +243,7 @@ decoded to its first 24 frames, the same bound as magic-9 and magic-18.)
 refusal is lifted by reading that flag out of the native library the same way
 `0x0C` was -- or the flags are shown never to appear and this item is deleted.
 
-### Stage 5 — upstream-gated (another project must move first)
+### Phase 5 — upstream-gated (another project must move first)
 
 #### P9.4 — Two `objc2` majors in the lock
 **Status:** WATCH
