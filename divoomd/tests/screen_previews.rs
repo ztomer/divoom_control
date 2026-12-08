@@ -282,3 +282,19 @@ async fn a_remembered_panel_the_fleet_does_not_hold_is_listed_as_not_linked() {
     let all = ask(&d, "screen_previews", json!({})).await;
     assert_eq!(all["devices"].as_array().map(Vec::len), Some(2), "{all}");
 }
+
+/// An offline panel keeps the name the daemon remembers it by: its transport
+/// is gone, so `display_name` is empty, and the widget's headline fell back to
+/// a bare UUID too long for its cell (seen 2026-12-08, Pixoo-1).
+#[tokio::test]
+async fn an_offline_panel_is_named_from_the_remembered_link() {
+    let d = linked(&[(MAC, "Ditoo-Pro")]).await;
+    d.links
+        .remember_link(MAC, json!({ "mac": MAC, "device_name": "Ditoo-Pro" }))
+        .await;
+    let reply = ask(&d, "mock_simulate_drop", json!({ "mac": MAC })).await;
+    assert_eq!(reply["success"], json!(true), "{reply}");
+    let got = entry(&d, MAC).await;
+    assert_absent(&got, "offline");
+    assert_eq!(got["name"], json!("Ditoo-Pro"), "{got}");
+}

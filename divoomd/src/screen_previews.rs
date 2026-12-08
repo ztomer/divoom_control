@@ -67,11 +67,7 @@ async fn unlinked(daemon: &Daemon, only: Option<&str>) -> Vec<Value> {
         {
             continue;
         }
-        let name = ["device_name", "name"]
-            .iter()
-            .find_map(|k| link.args.get(*k).and_then(Value::as_str))
-            .unwrap_or_default()
-            .to_string();
+        let name = link_name(&link.args);
         let mut panel = Map::new();
         if !name.is_empty() {
             panel = crate::panel_model::from_name(Some(&name))
@@ -104,9 +100,36 @@ async fn unlinked(daemon: &Daemon, only: Option<&str>) -> Vec<Value> {
     out
 }
 
+/// The name a remembered link was made with (`device_name`, else `name`).
+fn link_name(args: &Value) -> String {
+    ["device_name", "name"]
+        .iter()
+        .find_map(|k| args.get(*k).and_then(Value::as_str))
+        .unwrap_or_default()
+        .to_string()
+}
+
+/// A panel's name: what it calls itself, else -- offline, its transport gone
+/// -- the name the daemon remembers linking it by, so its widget never
+/// headlines a bare id.
+async fn panel_name(daemon: &Daemon, d: &Device) -> String {
+    let own = d.display_name().await;
+    if !own.is_empty() {
+        return own;
+    }
+    daemon
+        .links
+        .snapshot()
+        .await
+        .links
+        .iter()
+        .find(|l| l.id.eq_ignore_ascii_case(&d.id))
+        .map_or_else(String::new, |l| link_name(&l.args))
+}
+
 /// One panel's entry: who it is, how big, and what its screen shows.
 async fn entry(daemon: &Daemon, d: &Device, now: u64) -> Value {
-    let name = d.display_name().await;
+    let name = panel_name(daemon, d).await;
     let listed = daemon.device_entry(d).await;
     let mut panel = listed.clone();
     if listed["width"].is_null() && !name.is_empty() {
