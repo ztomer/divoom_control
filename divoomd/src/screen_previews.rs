@@ -68,14 +68,12 @@ async fn unlinked(daemon: &Daemon, only: Option<&str>) -> Vec<Value> {
             continue;
         }
         let name = link_name(&link.args);
-        let mut panel = Map::new();
-        if !name.is_empty() {
-            panel = crate::panel_model::from_name(Some(&name))
-                .fields()
-                .as_object()
-                .cloned()
-                .unwrap_or_default();
-        }
+        // A link made without a name is size unknown (`from_name` says so).
+        let panel = crate::panel_model::from_name(Some(&name))
+            .fields()
+            .as_object()
+            .cloned()
+            .unwrap_or_default();
         let mut e = Map::new();
         e.insert("id".into(), json!(link.id));
         e.insert("name".into(), json!(name));

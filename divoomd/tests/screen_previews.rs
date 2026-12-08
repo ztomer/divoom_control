@@ -298,3 +298,16 @@ async fn an_offline_panel_is_named_from_the_remembered_link() {
     assert_absent(&got, "offline");
     assert_eq!(got["name"], json!("Ditoo-Pro"), "{got}");
 }
+
+/// A link remembered without a name still lists the panel, its size unknown.
+#[tokio::test]
+async fn a_remembered_panel_with_no_name_is_listed_size_unknown() {
+    let d = linked(&[(MAC, "Ditoo-Pro")]).await;
+    let other = "AA:BB:CC:00:00:5F";
+    d.links.remember_link(other, json!({ "mac": other })).await;
+    let got = entry(&d, other).await;
+    assert_eq!(got["state"], json!("not_linked"), "{got}");
+    assert_eq!(got["name"], json!(""), "{got}");
+    assert_eq!(got["width"], Value::Null, "{got}");
+    assert_eq!(got["model_source"], json!("unknown"), "{got}");
+}
