@@ -88,7 +88,7 @@ def test_runner_is_a_literal_that_names_the_pin() -> None:
 
 @pytest.mark.skipif(not GOH_BIN.is_file(), reason=f"needs goh at {GOH_BIN}")
 def test_goh_reads_the_gatesrc() -> None:
-    # spawn-ok: goh's .gatesrc reader is the subject; it refuses a non-assignment.
+    # goh's .gatesrc reader is the subject here: it refuses a non-assignment.
     out = subprocess.run(
         [str(GOH_BIN), "gatesrc", "--root", str(ROOT), "GOH_PY_RUNNER"],
         stdin=subprocess.DEVNULL,
