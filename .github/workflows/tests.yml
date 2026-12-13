@@ -21,7 +21,19 @@ permissions:
   contents: read
 
 jobs:
+  # Can this run read gates_of_heck? goh is private and this repo is public, so GitHub may say no:
+  # then every job that needs goh is SKIPPED with a notice naming why (a skip, never a pass)
+  # (goh's templates/goh-probe.yml, written by its install.sh --goh-probe and held by its
+  # structural gate, MON.PUBLICCIGOH).
+  goh:
+    uses: ./.github/workflows/goh-probe.yml
+    with:
+      repository: ztomer/gates_of_heck
+      ref: v0.151.0
+
   gate:
+    needs: goh
+    if: needs.goh.outputs.available == 'true'
     # macOS: clang builds the dylib, the native encoder tests and the BLE build run, and
     # divoom-menubar (Apple-target code) builds only here.
     runs-on: macos-26
@@ -40,8 +52,8 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           fetch-tags: true
-      # The house gates, consumed via GOH_DIR and never vendored. gates_of_heck is public, so
-      # the job's default token reads it.
+      # The house gates, consumed via GOH_DIR and never vendored. gates_of_heck is private: this
+      # job runs only when the goh job above found it readable.
       - name: Check out gates_of_heck
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -182,6 +194,8 @@ jobs:
   # the macOS runner above does not have; there the step says NOT APPLICABLE, and here the same
   # script runs unedited on a Linux runner that has docker (CI.PUBLIC2).
   linux-all-features:
+    needs: goh
+    if: needs.goh.outputs.available == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
