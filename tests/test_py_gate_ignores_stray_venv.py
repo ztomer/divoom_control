@@ -8,6 +8,7 @@ interpreter (the same one CI provisions from .python-version) and an untracked
 .venv cannot change the verdict.
 """
 
+import json
 import os
 import shutil
 import subprocess
@@ -71,6 +72,34 @@ def test_ruffless_venv_does_not_change_the_verdict(tmp_path: Path) -> None:
     with_venv = _gate(repo)
     assert with_venv.returncode == without.returncode, with_venv.stdout + with_venv.stderr
     assert ".venv/bin/python" not in with_venv.stdout + with_venv.stderr
+
+
+GOH_BIN = GOH_DIR / "bin" / "goh"
+
+
+def test_runner_is_a_literal_that_names_the_pin() -> None:
+    """goh's one .gatesrc reader takes assignments only (GOH.ONEGATESRC), so the
+    runner is written literally (DC.GATESRCPLAIN); this keeps it equal to its
+    source, .python-version, so a pin bump that forgets the runner is red."""
+    pin = (ROOT / ".python-version").read_text().strip()
+    lines = [line for line in (ROOT / ".gatesrc").read_text().splitlines() if line.startswith("GOH_PY_RUNNER=")]
+    assert lines == [f'GOH_PY_RUNNER="python{pin} -m"'], lines
+
+
+@pytest.mark.skipif(not GOH_BIN.is_file(), reason=f"needs goh at {GOH_BIN}")
+def test_goh_reads_the_gatesrc() -> None:
+    # spawn-ok: goh's .gatesrc reader is the subject; it refuses a non-assignment.
+    out = subprocess.run(
+        [str(GOH_BIN), "gatesrc", "--root", str(ROOT), "GOH_PY_RUNNER"],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert out.returncode == 0, out.stdout + out.stderr
+    pin = (ROOT / ".python-version").read_text().strip()
+    assert json.loads(out.stdout) == {"GOH_PY_RUNNER": f"python{pin} -m"}, out.stdout
 
 
 if __name__ == "__main__":
