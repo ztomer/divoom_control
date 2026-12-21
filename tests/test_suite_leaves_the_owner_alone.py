@@ -27,12 +27,57 @@ REAL_HOME = Path(pwd.getpwuid(os.getuid()).pw_dir)
 OWNER_STATE = REAL_HOME / ".config" / "divoom-control"
 
 
-def test_the_suite_does_not_see_the_users_home():
-    home = Path.home().resolve()
-    assert home != REAL_HOME.resolve(), f"tests run with the user's own HOME: {home}"
-    assert not str(home).startswith(str(REAL_HOME.resolve()) + os.sep), home
+def _sees_the_owner(home: Path, real_home: Path) -> str | None:
+    """Why a suite running under ``home`` would read or write the owner's state, or None.
+
+    The owner's state is what the app derives from HOME: ``~/.config/divoom-control``.
+    A throwaway home may sit anywhere that keeps it apart from that, including
+    inside the real home: goh gives a lane's shell a TMPDIR in the item's scratch,
+    ``~/.local/state/loop/scratch/<ITEM>/tmp`` (GOH.OWNEDDEBRIS), and a home there
+    shares no path with the owner's state. What may not happen: the home IS the
+    real home or contains it, the home lies inside the owner's state, or the
+    home's own state directory resolves (through a link) into the owner's.
+    """
+    home, real = home.resolve(), real_home.resolve()
+    owner = (real / ".config" / "divoom-control").resolve()
+    if home == real or real.is_relative_to(home):
+        return f"the suite's home {home} is or contains the user's home {real}"
+    if home.is_relative_to(owner):
+        return f"the suite's home {home} lies inside the owner's state {owner}"
     state = (home / ".config" / "divoom-control").resolve()
-    assert not str(state).startswith(str(OWNER_STATE.resolve())), state
+    if state.is_relative_to(owner) or owner.is_relative_to(state):
+        return f"the suite's state {state} reaches the owner's state {owner}"
+    return None
+
+
+def test_the_suite_does_not_see_the_users_home():
+    import tempfile
+
+    from tests.support import browser_reaper
+
+    home = Path.home()
+    assert _sees_the_owner(home, REAL_HOME) is None, _sees_the_owner(home, REAL_HOME)
+    # And the home is this run's own throwaway directory, under the run's temp root.
+    assert home.resolve().parent == Path(tempfile.gettempdir()).resolve(), home
+    assert home.name.startswith(browser_reaper.HOME_PREFIX), home
+
+
+def test_the_owner_check_refuses_every_way_in(tmp_path):
+    """The check above, on planted homes: each way into the owner's state is named,
+    and a home in a lane's scratch under the real home is not."""
+    real = tmp_path / "Users" / "owner"
+    owner = real / ".config" / "divoom-control"
+    owner.mkdir(parents=True)
+    linked = tmp_path / "linked-home"
+    (linked / ".config").mkdir(parents=True)
+    (linked / ".config" / "divoom-control").symlink_to(owner)
+    assert "is or contains" in _sees_the_owner(real, real)
+    assert "is or contains" in _sees_the_owner(tmp_path / "Users", real)
+    assert "inside the owner's state" in _sees_the_owner(owner / "tmp" / "divoom-test-home-x", real)
+    assert "reaches the owner's state" in _sees_the_owner(linked, real)
+    lane = real / ".local" / "state" / "loop" / "scratch" / "X.Y" / "tmp" / "divoom-test-home-x"
+    assert _sees_the_owner(lane, real) is None
+    assert _sees_the_owner(tmp_path / "T" / "divoom-test-home-x", real) is None
 
 
 def test_a_spawned_daemon_does_not_log_into_the_apps_log():
