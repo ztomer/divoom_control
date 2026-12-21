@@ -1,0 +1,36 @@
+# cargo-deny policy (house Rust rules 2-4, GOH.CARGODENY): goh bans runs
+# `cargo deny check -D unmatched-skip -D advisory-not-detected advisories bans` on this lock,
+# offline, on goh's own advisory copy. Every skip and ignore is a RATCHET: one that matches
+# nothing is red, so it is deleted the day its cause moves.
+
+[graph]
+all-features = true
+targets = ["aarch64-apple-darwin", "x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
+
+[advisories]
+unmaintained = "all"
+unsound = "all"
+yanked = "deny"
+ignore = [
+    { id = "RUSTSEC-2026-0370", reason = "zvariant unmaintained: only via tray-icon -> ksni 0.3.6 (zbus ^5)" },
+    { id = "RUSTSEC-2026-0371", reason = "zbus_names unmaintained: only via tray-icon -> ksni 0.3.6 (zbus ^5)" },
+    { id = "RUSTSEC-2026-0372", reason = "zvariant_derive unmaintained: only via tray-icon -> ksni 0.3.6 (zbus ^5)" },
+]
+
+[bans]
+multiple-versions = "deny"
+skip = [
+    { crate = "bitflags@1.3.2", reason = "bitflags 1.3.2 only for core-graphics v0.23.2, core-graphics-types v0.1.3; bitflags v2.13.2, bluez-async v0.9.0, btleplug v0.13.5 already on 2.13.2" },
+    { crate = "block2@0.5.1", reason = "block2 0.5.1 only for objc2-foundation v0.2.2, winit v0.30.13; objc2-core-foundation v0.3.2, objc2-foundation v0.3.2 already on 0.6.2" },
+    { crate = "core-foundation@0.9.4", reason = "core-foundation 0.9.4 only for core-graphics v0.23.2, core-graphics-types v0.1.3, system-configuration v0.7.0; rustls-platform-verifier v0.7.1, security-framework v3.7.0 already on 0.10.1" },
+    { crate = "hashbrown@0.14.5", reason = "hashbrown 0.14.5 only for dashmap v6.2.1, hashbrown v0.14.5; hashbrown v0.17.1, hashlink v0.12.2, indexmap v2.14.2 already on 0.17.1" },
+    { crate = "linux-raw-sys@0.4.15", reason = "linux-raw-sys 0.4.15 only for linux-raw-sys v0.4.15, rustix v0.38.44; linux-raw-sys v0.12.1, rustix v1.1.6 already on 0.12.1" },
+    { crate = "miniz_oxide@0.8.9", reason = "miniz_oxide 0.8.9 only for miniz_oxide v0.8.9, png v0.18.1; flate2 v1.1.11, miniz_oxide v0.9.1 already on 0.9.1" },
+    { crate = "objc2@0.5.3", reason = "objc2 0.5.3 only for block2 v0.5.1, objc2-app-kit v0.2.2, objc2-foundation v0.2.2; block2 v0.6.2, btleplug v0.13.5, dispatch2 v0.3.1 already on 0.6.5" },
+    { crate = "objc2-app-kit@0.2.2", reason = "objc2-app-kit 0.2.2 only for winit v0.30.13; divoom-menubar v0.46.1, muda v0.21.2, tray-icon v0.26.1 already on 0.3.2" },
+    { crate = "objc2-foundation@0.2.2", reason = "objc2-foundation 0.2.2 only for objc2-app-kit v0.2.2, winit v0.30.13; btleplug v0.13.5, divoom-menubar v0.46.1, muda v0.21.2 already on 0.3.2" },
+    { crate = "rustix@0.38.44", reason = "rustix 0.38.44 only for calloop v0.13.0, rustix v0.38.44, winit v0.30.13; async-io v2.6.0, async-process v2.5.0, async-signal v0.2.14 already on 1.1.6" },
+    { crate = "syn@2.0.119", reason = "syn 2.0.119 only for enumflags2_derive v0.7.12, thiserror-impl v1.0.69, tracing-attributes v0.1.31; async-recursion v1.2.0, async-trait v0.1.92, displaydoc v0.2.7 already on 3.0.10" },
+    { crate = "thiserror@1.0.69", reason = "thiserror 1.0.69 only for calloop v0.13.0, thiserror v1.0.69; bluez-async v0.9.0, btleplug v0.13.5, muda v0.21.2 already on 2.0.21" },
+    { crate = "thiserror-impl@1.0.69", reason = "thiserror-impl 1.0.69 only for thiserror v1.0.69; thiserror v2.0.21 already on 2.0.21" },
+]
