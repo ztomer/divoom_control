@@ -26,51 +26,46 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+
+from tests.support.repo_template import RepoTemplate, git
 
 REPO = Path(__file__).resolve().parents[1]
 REFUSED = "release refused"
 
 
-def _git(cwd: Path, *args: str) -> str:
-    env = {
-        **os.environ,
-        "GIT_AUTHOR_NAME": "t",
-        "GIT_AUTHOR_EMAIL": "t@example.invalid",
-        "GIT_COMMITTER_NAME": "t",
-        "GIT_COMMITTER_EMAIL": "t@example.invalid",
-    }
-    out = subprocess.run(
-        ["git", *args], cwd=cwd, env=env, check=True, capture_output=True, text=True, stdin=subprocess.DEVNULL
-    )
-    return out.stdout.strip()
-
-
 def _commit(cwd: Path, name: str) -> None:
     (cwd / name).write_text(name)
-    _git(cwd, "add", name)
-    _git(cwd, "commit", "-q", "-m", name)
+    git(cwd, "add", name)
+    git(cwd, "commit", "-q", "-m", name)
 
 
-@pytest.fixture
-def fixture_repo(tmp_path: Path) -> Path:
-    """A clone of a bare origin, on main, carrying a copy of the release scripts."""
-    origin = tmp_path / "origin.git"
-    _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
-    work = tmp_path / "work"
-    _git(tmp_path, "clone", "-q", str(origin), str(work))
-    _git(work, "checkout", "-q", "-b", "main")
+@pytest.fixture(scope="session")
+def release_template(tmp_path_factory: pytest.TempPathFactory) -> RepoTemplate:
+    """A bare origin and a clone of it, on main, carrying a copy of the release scripts."""
+    root = tmp_path_factory.mktemp("release_template")
+    origin, work = root / "origin.git", root / "work"
+    git(root, "init", "-q", "--bare", "-b", "main", str(origin))
+    git(root, "clone", "-q", str(origin), str(work))
     (work / "scripts" / "lib").mkdir(parents=True)
     shutil.copy(REPO / "scripts" / "release.sh", work / "scripts" / "release.sh")
     for lib in (REPO / "scripts" / "lib").glob("*.sh"):
         shutil.copy(lib, work / "scripts" / "lib" / lib.name)
     (work / "pyproject.toml").write_text('[project]\nname = "x"\nversion = "9.9.9"\n')
-    _git(work, "add", ".")
-    _git(work, "commit", "-q", "-m", "base")
-    _git(work, "push", "-q", "origin", "main")
-    return work
+    git(work, "add", ".")
+    git(work, "commit", "-q", "-m", "base")
+    git(work, "push", "-q", "origin", "main")
+    return RepoTemplate(root)
+
+
+@pytest.fixture
+def fixture_repo(release_template: RepoTemplate, tmp_path: Path) -> Iterator[Path]:
+    """This test's own copy of the clone and its origin; what it commits and pushes stays there."""
+    yield release_template.copy_to(tmp_path) / "work"
+    release_template.assert_untouched()
 
 
 def _release(work: Path, tmp_path: Path) -> subprocess.CompletedProcess[str]:
@@ -109,14 +104,14 @@ def test_accepts_head_equal_to_origin_main(fixture_repo, tmp_path):
 
 def test_accepts_head_behind_origin_main(fixture_repo, tmp_path):
     _commit(fixture_repo, "ahead")
-    _git(fixture_repo, "push", "-q", "origin", "main")
-    _git(fixture_repo, "reset", "-q", "--hard", "HEAD~1")  # an ancestor of origin/main
+    git(fixture_repo, "push", "-q", "origin", "main")
+    git(fixture_repo, "reset", "-q", "--hard", "HEAD~1")  # an ancestor of origin/main
     r = _release(fixture_repo, tmp_path)
     assert r.returncode == 0, _out(r)
 
 
 def test_refuses_a_side_branch(fixture_repo, tmp_path):
-    _git(fixture_repo, "checkout", "-q", "-b", "side")
+    git(fixture_repo, "checkout", "-q", "-b", "side")
     _commit(fixture_repo, "side-only")
     r = _release(fixture_repo, tmp_path)
     assert r.returncode != 0
@@ -125,7 +120,7 @@ def test_refuses_a_side_branch(fixture_repo, tmp_path):
 
 
 def test_refuses_a_side_branch_even_when_its_commit_is_on_main(fixture_repo, tmp_path):
-    _git(fixture_repo, "checkout", "-q", "-b", "side")  # same commit as origin/main
+    git(fixture_repo, "checkout", "-q", "-b", "side")  # same commit as origin/main
     r = _release(fixture_repo, tmp_path)
     assert r.returncode != 0
     assert REFUSED in _out(r)
@@ -140,14 +135,14 @@ def test_refuses_a_local_only_commit_on_main(fixture_repo, tmp_path):
 
 
 def test_refuses_when_origin_cannot_be_fetched(fixture_repo, tmp_path):
-    _git(fixture_repo, "remote", "set-url", "origin", str(tmp_path / "gone.git"))
+    git(fixture_repo, "remote", "set-url", "origin", str(tmp_path / "gone.git"))
     r = _release(fixture_repo, tmp_path)
     assert r.returncode != 0
     assert REFUSED in _out(r)
 
 
 def test_refuses_a_detached_head(fixture_repo, tmp_path):
-    _git(fixture_repo, "checkout", "-q", "--detach")
+    git(fixture_repo, "checkout", "-q", "--detach")
     r = _release(fixture_repo, tmp_path)
     assert r.returncode != 0
     assert REFUSED in _out(r)
