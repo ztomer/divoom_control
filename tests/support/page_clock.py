@@ -49,10 +49,10 @@ _CLOCK = """(() => {
 })();"""
 
 
-async def install(page, *, now_ms: int | None = None) -> None:
-    """Hold the page's long timers; ``now_ms`` pins ``Date.now()`` as well."""
+async def install(page, *, now_ms: int | None = None, held_ms: int = _HELD_MS) -> None:
+    """Hold the page's timers of ``held_ms`` or more; ``now_ms`` pins ``Date.now()`` as well."""
     start = "null" if now_ms is None else str(now_ms)
-    await add_init_js(page, _CLOCK.replace("%HELD%", str(_HELD_MS)).replace("%START%", start))
+    await add_init_js(page, _CLOCK.replace("%HELD%", str(held_ms)).replace("%START%", start))
 
 
 async def advance(page, ms: int) -> int:

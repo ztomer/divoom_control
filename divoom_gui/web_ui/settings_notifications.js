@@ -153,7 +153,7 @@ document.addEventListener("DOMContentLoaded", () => {
                     const r = await a.start_notification_listener();
                     if (r && r.error) {
                         macToggle.checked = false;
-                        toast(r.error, "Mirror failed");
+                        toast(null, "", "Mirror failed");  // why: the card's detail, read below
                         if (window.macNotifNeedsPermission(r)) {
                             window.showMacPermissionsDialog(r.error);
                         }

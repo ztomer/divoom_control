@@ -132,10 +132,7 @@ body.theme-light .theme-mode-btn.active {
 }
 
 /* R15 §1+§7: tab chrome is now in tabs.css (single source of truth).
-   The legacy class names are aliased to .tab-btn / .tabs-row so
-   older markup that still references them keeps rendering. */
-.settings-tab-btn,
-.tools-subtab-btn,
+   Only the theme buttons keep a style of their own. */
 .theme-mode-btn {
   flex: 1;
   background: transparent;
@@ -151,22 +148,16 @@ body.theme-light .theme-mode-btn.active {
   text-align: center;
 }
 
-.settings-tab-btn:hover,
-.tools-subtab-btn:hover,
 .theme-mode-btn:hover {
   color: var(--text-main);
   background: rgba(255, 255, 255, 0.04);
 }
 
-.settings-tab-btn.active,
-.tools-subtab-btn.active,
 .theme-mode-btn.active {
   background: var(--primary);
   color: #ffffff;
 }
 
-body.theme-light .settings-tab-btn.active,
-body.theme-light .tools-subtab-btn.active,
 body.theme-light .theme-mode-btn.active {
   color: #ffffff;
 }
@@ -202,16 +193,12 @@ body.theme-light .theme-mode-btn.active {
    shared segmented-pill rules above. */
 .settings-tabs-nav { /* alias kept for backward compat with markup */ }
 
-/* R15 §4: The "Danger zone" card uses a red border so the user knows
-   it contains destructive actions. The old `.danger-zone` sub-block
-   inside the Display card was extracted; the styling now lives on
-   the card itself via a marker class. */
-.card.glass-card.danger-card {
+/* The "Danger zone" block at the foot of Device Settings has a red border, so
+   it reads as destructive before its text does. The block sits inside the
+   pane, so it is not a `.card.glass-card` itself. */
+.danger-card {
   border: 1px solid rgba(239, 68, 68, 0.35);
   background: rgba(239, 68, 68, 0.03);
-}
-.card.glass-card.danger-card > .card-header h3 {
-  color: var(--transport-ext);
 }
 
 /* Legacy .danger-zone (sub-block inside a card). Kept for any callers

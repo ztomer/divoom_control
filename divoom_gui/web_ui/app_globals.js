@@ -330,8 +330,8 @@ window.getFleetStatus = function() {
 
 // ── 3. CONNECTION ACTIONS ──
 // Moved to connection_events.js (loaded after this file): connectDevice,
-// refreshConnectionState, the live window.Divoom.onDaemonEvent forwarder, and
-// startConnectionHeartbeat. Extracted to honour the 500-LOC gate.
+// refreshConnectionState and the live window.Divoom.onDaemonEvent forwarder.
+// Extracted to honour the 500-LOC gate.
 
 
 // ── R53: daemon-down detection + reconnect ────────────────────────────────

@@ -438,11 +438,3 @@ window.Divoom.onActivity = function(ev) {
     }
     if (window.SpatialStage?.refresh) window.SpatialStage.refresh();
 };
-
-window.startConnectionHeartbeat = function() {
-    // No polling: connection state, owned devices, and daemon health are all
-    // event-driven now (window.Divoom.onDaemonEvent / onOwnedDevices /
-    // onDaemonDown). The GUI's daemon subscription pushes updates immediately.
-    if (window._connHeartbeat) return;
-    window._connHeartbeat = true;  // sentinel so this is idempotent
-};

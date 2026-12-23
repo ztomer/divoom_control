@@ -99,7 +99,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 
-    // ── Round 8: Tools sub-tab nav (R15 §1+§7: `.tools-subtab-btn` → `.tab-btn[data-tools-tab]`) ──
+    // ── Round 8: Tools sub-tab nav ──
     document.addEventListener("click", (e) => {
         const btn = e.target.closest(".tab-btn[data-tools-tab]");
         if (!btn) return;

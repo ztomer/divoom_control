@@ -1,10 +1,6 @@
 /* app_init.js — DOMContentLoaded initialisation (all event wiring + session restore) */
 document.addEventListener("DOMContentLoaded", () => {
 
-    // BLE Hardening P6: poll the daemon's honest connection_state so the appbar
-    // dot reflects a mid-session drop / DEGRADED link, not a stale "connected".
-    if (window.startConnectionHeartbeat) window.startConnectionHeartbeat();
-
     // R53: check the background service (daemon) is up on open and every 4s. It's
     // killed on quit, so a restart must respawn it; if that failed the app is
     // unusable with no indication. The heartbeat auto-reconnects, then surfaces a
@@ -34,11 +30,11 @@ document.addEventListener("DOMContentLoaded", () => {
     //
     // R11 4d: pywebview's drag handler (customize.js) starts a window move on
     // ANY mousedown whose ancestor is the .pywebview-drag-region (the appbar) —
-    // it has no no-drag exclusion, so dragging an appbar slider moved the whole
-    // window. Stop the mousedown from bubbling to body for the interactive
-    // appbar controls so they work as controls, not drag handles.
+    // it has no no-drag exclusion, so a press on a control there moved the whole
+    // window. Stop the mousedown from bubbling to body for every control in the
+    // appbar, so they work as controls, not drag handles.
     document.querySelectorAll(
-        ".integrated-appbar .appbar-slider, .integrated-appbar .win-btn, .appbar-stage-controls, .appbar-stage-actions"
+        ".integrated-appbar button, .integrated-appbar input, .appbar-stage-controls, .appbar-stage-actions"
     ).forEach((el) => el.addEventListener("mousedown", (e) => e.stopPropagation()));
 
     // Inject HTML Templates

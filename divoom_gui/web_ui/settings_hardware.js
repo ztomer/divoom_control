@@ -112,7 +112,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     } catch (e) { /* no-op */ }
 
-    // Sub-settings tabs navigation click handler (R15 §1+§7: `.settings-tab-btn` → `.tab-btn`)
+    // Sub-settings tabs navigation click handler
     document.addEventListener("click", (e) => {
         const btn = e.target.closest(".tab-btn[data-settings-tab]");
         if (btn) {

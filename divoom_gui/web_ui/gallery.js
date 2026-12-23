@@ -50,9 +50,18 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     window.readGalleryTargetSize = readTargetSize;   // exposed for the e2e test
 
+    // The gallery style picked, 18 ("Recommend") when none is. 0 is a style of
+    // its own ("New"), so this never tests the number for truth.
+    function styleOf(text) {
+        const style = parseInt(text);
+        return Number.isInteger(style) ? style : 18;
+    }
+    function pickedStyle() {
+        return styleOf(document.querySelector("#gallery-classify-tabs .cat-btn.active")?.getAttribute("data-style"));
+    }
+
     function loadGallery() {
-        const classifyTabs = document.getElementById("gallery-classify-tabs");
-        const classify = parseInt(classifyTabs?.querySelector(".cat-btn.active")?.getAttribute("data-style")) || 18;
+        const classify = pickedStyle();
         const fileSort = readGallerySort();
         if (galleryContainer) galleryContainer.innerHTML = `<div class="empty-list">Fetching public community gallery...</div>`;
         window.DivoomState.loadedArtworks = [];
@@ -86,7 +95,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     window.persistGalleryStyle = function(classify) {
         if (window.pywebview?.api?.set_gallery_style) {
-            window.pywebview.api.set_gallery_style(activeDeviceAddr(), parseInt(classify) || 18);
+            window.pywebview.api.set_gallery_style(activeDeviceAddr(), styleOf(classify));
         }
     };
     window.loadPreferredGalleryStyle = function() {
@@ -316,8 +325,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     window.onGalleryItemLoaded = function(classify, targetSize, index, total, itemB64, fileSort) {
         try {
-            const classifyTabs = document.getElementById("gallery-classify-tabs");
-            const currentClassify = parseInt(classifyTabs?.querySelector(".cat-btn.active")?.getAttribute("data-style")) || 18;
+            const currentClassify = pickedStyle();
             const currentTargetSize = readTargetSize();
             const currentSort = readGallerySort();
             if (currentClassify !== classify || currentTargetSize !== targetSize
@@ -364,8 +372,7 @@ document.addEventListener("DOMContentLoaded", () => {
         try {
             const rawJson = atob(b64Data);
             const artworks = JSON.parse(rawJson);
-            const classifyTabs = document.getElementById("gallery-classify-tabs");
-            const currentClassify = parseInt(classifyTabs?.querySelector(".cat-btn.active")?.getAttribute("data-style")) || 18;
+            const currentClassify = pickedStyle();
             const currentTargetSize = readTargetSize();
             const currentSort = readGallerySort();
             if (currentClassify === classify && currentTargetSize === targetSize
@@ -387,8 +394,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     window.onGalleryFetchError = function(classify, targetSize, isExpired, errMsg) {
         try {
-            const classifyTabs = document.getElementById("gallery-classify-tabs");
-            const currentClassify = parseInt(classifyTabs?.querySelector(".cat-btn.active")?.getAttribute("data-style")) || 18;
+            const currentClassify = pickedStyle();
             const currentTargetSize = readTargetSize();
             if (currentClassify !== classify || currentTargetSize !== targetSize) return;
 

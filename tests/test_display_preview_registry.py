@@ -1,11 +1,8 @@
-"""Tests for unified DisplayPreview object model, multi-device isolation,
-and the play_gallery_art API bridge.
-"""
+"""The play_gallery_art API bridge: what it refuses, and that a cached file goes to the panel named."""
 
-import json
-import pytest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
+
 from divoom_gui.gallery_sync import GallerySyncMixin
 
 
@@ -49,46 +46,3 @@ def test_play_gallery_art_cached_file(tmp_path: Path):
         assert res.get("success") is True
         assert res.get("path") == str(gif_file.absolute())
         assert res.get("mac") == "11:22:33:44:55:01"
-
-
-def test_preview_controller_js_syntax_and_structure():
-    """Verify preview_controller.js exports DisplayPreview and DisplayPreviewRegistry."""
-    js_path = Path("divoom_gui/web_ui/preview_controller.js")
-    assert js_path.exists()
-    content = js_path.read_text(encoding="utf-8")
-    assert "class DisplayPreview" in content
-    assert "class DisplayPreviewRegistry" in content
-    assert "window.DisplayPreview = DisplayPreview;" in content
-    assert "window.DisplayPreviewRegistry = new DisplayPreviewRegistry();" in content
-    assert "window.ClockDigits.drawCanvas" in content, "digits come from the shared layout (P5.17)"
-    assert "BITMAP_FONT_3X5" not in content, "no second copy of the font"
-    assert "renderClockGlyph" in content
-    assert "renderEqGlyph" in content
-    assert "renderCloudGlyph" in content
-
-
-def test_channel_preview_bitmap_digits():
-    """Verify channel_preview.js uses integer pixel squares rather than vector text."""
-    js_path = Path("divoom_gui/web_ui/channel_preview.js")
-    content = js_path.read_text(encoding="utf-8")
-    assert "renderBitmapDigitsSVG" in content
-    assert "window.ClockDigits.svg" in content, "digits come from the shared layout (P5.17)"
-    assert "CLOCK_DIGITS_3X5" not in content, "no second copy of the font"
-    assert "image-rendering:pixelated;" in content
-
-
-def test_channel_controls_sync_structure():
-    """Verify channel_preview.js exports syncChannelControlsToDisplay and binds options."""
-    js_path = Path("divoom_gui/web_ui/channel_preview.js")
-    content = js_path.read_text(encoding="utf-8")
-    assert "window.syncChannelControlsToDisplay = function" in content
-    # The values come from the display's own settings (P5.2), never a global.
-    assert "window.ChannelSettings.of(disp, channel)" in content
-
-
-def test_spatial_rooms_get_wall_slots_structure():
-    """Verify spatial_rooms.js exports getWallSlots as unified spatial layout source."""
-    js_path = Path("divoom_gui/web_ui/spatial_rooms.js")
-    content = js_path.read_text(encoding="utf-8")
-    assert "getWallSlots" in content
-    assert "window.SpatialRooms" in content

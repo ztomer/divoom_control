@@ -275,12 +275,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
     window.buildSelectorGrid("ambient-mode-grid", AMBIENT_EFFECTS, (v) => applyAmbient({ mode: parseInt(v) }), 0, AMBIENT_PREVIEWS);
 
-    // Call it initially after grid builds
-    setTimeout(() => {
-        const initialColor = ambientColorInput?.value || "#00ffcc";
-        updateAmbientPreviewsColor(initialColor);
-        updateAmbientColorVisibility(0);
-    }, 500);
+    // The grid is built: paint it now. Half a second later this put the colour
+    // controls back for a mode picked in between that has no colour of its own.
+    updateAmbientPreviewsColor(ambientColorInput?.value || "#00ffcc");
+    updateAmbientColorVisibility(0);
 
     // ── 10-favorites (last-selected colors) — Kare-style bitmap clarity, Rams #10 overridden per user ──
     const FAVORITES_KEY = "divoom-ambient-favorites";
