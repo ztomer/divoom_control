@@ -135,6 +135,28 @@ fn a_settings_table_with_no_devices_is_a_failure_not_a_quiet_no_op() {
     );
 }
 
+/// Every panel taken off the push: the run fails and says where the list is,
+/// though a style is still kept for one.
+#[test]
+fn a_cycle_with_an_empty_panel_list_fails_and_names_the_list() {
+    let (_temp, _guard) = config_home(&[(
+        "config.ini",
+        "[gallery]\na9fccb71-3d3d-4de3-c381-0de382cdc4aa = 3\n\n[hot_channel]\npanels = \n",
+    )]);
+    let outcome = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(async { crate::monthly_best::run_cycle(&crate::daemon::Daemon::new()).await });
+    assert_eq!(outcome.devices.len(), 0);
+    assert_eq!(outcome.failures.len(), 1, "{:?}", outcome.failures);
+    assert!(
+        outcome.failures[0].contains("[hot_channel] list is empty"),
+        "{:?}",
+        outcome.failures
+    );
+}
+
 #[test]
 fn a_settings_entry_the_loop_cannot_resolve_is_reported() {
     let (_temp, _guard) = config_home(&[("config.ini", "[gallery]\nTimoo-light-4 = 18\n")]);
