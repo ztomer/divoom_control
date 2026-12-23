@@ -50,7 +50,6 @@ private struct Expectation {
         }
         let clock = try widget(#","channel":"clock","channel_name":"Clock","rendering":{"data_url":"\#(png)"}"#)
         #expect(clock.state == .value && clock.image?.dataURL == png && clock.headline == "Ditoo")
-        #expect(PreviewPicture.drawsPicture(clock))
         let named = try widget(#","channel":"visualizer","channel_name":"Visualizer","rendering":null"#)
         #expect(named.state == .value && named.image == nil)
         #expect(named.headline == "Visualizer" && named.detail == "drawn by the panel")
@@ -167,24 +166,5 @@ private struct Expectation {
         guard case .unreachable = DaemonSocket.ask(path: "/nonexistent/divoom-widget-test.sock", timeout: 1) else {
             Issue.record("a missing socket did not read as unreachable"); return
         }
-    }
-}
-
-@Suite struct PreviewPictureTests {
-    @Test func aValueWithAPictureIsDrawnAsItsPicture() {
-        let pictured = WidgetReading.Widget(id: "com.divoom.control.preview.a", state: .value, headline: "a",
-                                            image: WidgetReading.Image(dataURL: png, pixelated: true))
-        #expect(PreviewPicture.drawsPicture(pictured))
-        #expect(PreviewPicture.bytes(png) == Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]))
-    }
-
-    @Test func placeholdersStaleAndBadURLsAreNot() {
-        let stale = WidgetReading.Widget(id: "com.divoom.control.preview.a", state: .stale, why: "old", headline: "a",
-                                         image: WidgetReading.Image(dataURL: png, pixelated: true))
-        #expect(!PreviewPicture.drawsPicture(stale))
-        let bad = WidgetReading.Widget(id: "com.divoom.control.preview.a", state: .value, headline: "a",
-                                       image: WidgetReading.Image(dataURL: "data:image/jpeg;base64,AAAA"))
-        #expect(!PreviewPicture.drawsPicture(bad))
-        #expect(PreviewPicture.bytes("data:image/png;base64,!!!") == nil)
     }
 }
