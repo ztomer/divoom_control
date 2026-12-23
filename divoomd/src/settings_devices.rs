@@ -131,7 +131,7 @@ pub fn parse_gallery_table(text: &str) -> GallerySettings {
     let fallback = entries
         .iter()
         .find(|(key, _)| key.eq_ignore_ascii_case("default"))
-        .and_then(|(_, value)| value.parse::<i64>().ok())
+        .and_then(|(_, value)| as_classify(value))
         .unwrap_or(DEFAULT_CLASSIFY);
 
     let mut devices = Vec::new();
@@ -147,17 +147,19 @@ pub fn parse_gallery_table(text: &str) -> GallerySettings {
             broken.push((key, value));
             continue;
         }
-        let classify = match value.parse::<i64>() {
-            Ok(c) if c > 0 => c,
-            _ => fallback,
-        };
         devices.push(RegisteredDevice {
             address: key,
-            classify,
+            classify: as_classify(&value).unwrap_or(fallback),
         });
     }
 
     GallerySettings { devices, broken }
+}
+
+/// A gallery id (0 is one: the style New), or `None` when the value is not
+/// one. The same rule as `divoom_lib/settings_devices.py`'s `_as_classify`.
+fn as_classify(value: &str) -> Option<i64> {
+    value.parse().ok().filter(|classify| *classify >= 0)
 }
 
 /// The section a header line names, if the line is a header.
@@ -254,6 +256,26 @@ gallery_file_size = 1
         );
         assert_eq!(settings.devices.len(), 1);
         assert_eq!(settings.devices[0].classify, 17);
+    }
+
+    /// New is gallery 0: a choice, not a missing value. The same values the
+    /// Python side pins (`tests/test_settings_devices.py`).
+    #[test]
+    fn the_gallery_new_is_kept_and_an_unusable_value_falls_back() {
+        const DEVICE: &str = "a9fccb71-3d3d-4de3-c381-0de382cdc4aa";
+        for (default, own, wanted) in [
+            ("17", "0", 0),
+            ("0", "oops", 0),
+            ("17", "", 17),
+            ("17", "-1", 17),
+            ("", "", DEFAULT_CLASSIFY),
+            ("-1", "-1", DEFAULT_CLASSIFY),
+            ("oops", "oops", DEFAULT_CLASSIFY),
+        ] {
+            let table = format!("[gallery]\ndefault = {default}\n{DEVICE} = {own}\n");
+            let classify = parse_gallery_table(&table).devices[0].classify;
+            assert_eq!(classify, wanted, "default {default:?}, own {own:?}");
+        }
     }
 
     #[test]

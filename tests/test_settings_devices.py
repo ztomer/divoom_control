@@ -75,6 +75,33 @@ def test_an_unusable_gallery_value_falls_back(settings_file):
     assert sd.device_classify("a9fccb71-3d3d-4de3-c381-0de382cdc4aa") == 18
 
 
+def test_the_gallery_new_is_a_choice_not_a_missing_value(settings_file):
+    """New is gallery 0. The daemon reads the same table by the same rule
+    (``divoomd/src/settings_devices.rs`` pins the same values)."""
+    device, plain, other = (f"a9fccb71-3d3d-4de3-c381-0de382cdc4a{n}" for n in (1, 2, 3))
+    settings_file.write_text(f"[gallery]\ndefault = 17\n{device} = 0\n{plain} = 9\n", encoding="utf-8")
+    assert sd.device_classify(device) == 0
+    assert sd.set_registered([device, plain, other], {plain: 0}, known=[device, plain]) is True
+    assert sd.registered_devices() == [(device, 0), (plain, 0), (other, 18)]
+
+    settings_file.write_text(f"[gallery]\ndefault = 0\n{device} = oops\n", encoding="utf-8")
+    assert sd.registered_devices() == [(device, 0)]
+    assert sd.device_classify("not registered") == 0
+    assert sd.set_registered([device]) is True
+    assert sd.registered_devices() == [(device, 0)]
+    assert sd.device_classify("not registered") == 0, "the table's default survives a write"
+
+
+@pytest.mark.parametrize("unusable", ["", "-1", "oops"])
+def test_a_value_that_names_no_gallery_falls_back(settings_file, unusable):
+    device = "a9fccb71-3d3d-4de3-c381-0de382cdc4aa"
+    settings_file.write_text(f"[gallery]\ndefault = 17\n{device} = {unusable}\n", encoding="utf-8")
+    assert sd.registered_devices() == [(device, 17)]
+    settings_file.write_text(f"[gallery]\ndefault = {unusable}\n{device} = {unusable}\n", encoding="utf-8")
+    assert sd.registered_devices() == [(device, 18)]
+    assert sd.device_classify("not registered") == 18
+
+
 def test_registering_writes_the_table_and_keeps_the_rest(settings_file):
     settings_file.write_text(SETTINGS, encoding="utf-8")
     assert (

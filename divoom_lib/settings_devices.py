@@ -103,12 +103,12 @@ def registered_devices() -> list[tuple[str, int]]:
     if not parser.has_section("gallery"):
         return []
     raw = dict(parser.items("gallery"))
-    fallback = _as_classify(raw.get("default")) or DEFAULT_CLASSIFY
+    fallback = _classify_or(raw.get("default"), DEFAULT_CLASSIFY)
     devices: list[tuple[str, int]] = []
     for key, value in raw.items():
         if key.lower() in RESERVED_KEYS or not is_device_address(key):
             continue
-        devices.append((key, _as_classify(value) or fallback))
+        devices.append((key, _classify_or(value, fallback)))
     return devices
 
 
@@ -119,19 +119,24 @@ def device_classify(address: str) -> int:
             return classify
     parser = _read_parser()
     if parser.has_section("gallery"):
-        fallback = _as_classify(dict(parser.items("gallery")).get("default"))
-        if fallback:
-            return fallback
+        return _classify_or(dict(parser.items("gallery")).get("default"), DEFAULT_CLASSIFY)
     return DEFAULT_CLASSIFY
 
 
+def _classify_or(value, fallback: int) -> int:
+    """The gallery ``value`` names, else ``fallback``. The one place that asks,
+    because the obvious ``or`` is wrong: gallery 0 is the style New."""
+    classify = _as_classify(value)
+    return fallback if classify is None else classify
+
+
 def _as_classify(value) -> int | None:
-    """A gallery id, or ``None`` when the value is not one."""
+    """A gallery id (0 is one: the style New), or ``None`` when the value is not one."""
     try:
         classify = int(str(value).strip())
     except TypeError, ValueError:
         return None
-    return classify if classify > 0 else None
+    return classify if classify >= 0 else None
 
 
 def set_registered(addresses, galleries=None, known=None) -> bool:
@@ -174,10 +179,8 @@ def set_registered(addresses, galleries=None, known=None) -> bool:
             kept[addr] = str(classify)
 
     for address in wanted:
-        classify = _as_classify(wanted_galleries.get(address))
-        if classify is None:
-            classify = existing.get(address) or DEFAULT_CLASSIFY
-        kept[address] = str(classify)
+        held = existing.get(address, DEFAULT_CLASSIFY)
+        kept[address] = str(_classify_or(wanted_galleries.get(address), held))
 
     parser["gallery"] = kept
 
