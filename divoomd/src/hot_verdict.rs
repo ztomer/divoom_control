@@ -179,13 +179,8 @@ pub fn update_at(path: &Path, change: impl FnOnce(&mut Map<String, Value>)) -> R
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut state = load(path);
     change(&mut state);
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
     let text = serde_json::to_string_pretty(&Value::Object(state)).map_err(|e| e.to_string())?;
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, text + "\n").map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+    crate::private_file::write_private(path, &(text + "\n"))
 }
 
 /// Replace `address`'s verdict in the file at `path`.

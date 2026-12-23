@@ -17,6 +17,7 @@ pub(crate) use cache::{load_cache, save_cache, save_virtual_device};
 pub use ini::Password;
 
 use crate::cloud::config_dir;
+use crate::private_file::write_private;
 use crate::secret_store::{detect, SecretBackend};
 
 pub(crate) fn config_file_path() -> Option<PathBuf> {
@@ -25,27 +26,6 @@ pub(crate) fn config_file_path() -> Option<PathBuf> {
 
 pub(crate) fn cache_file_path() -> Option<PathBuf> {
     Some(config_dir()?.join("auth_token.json"))
-}
-
-/// Write `data` to `path` atomically with mode 0600: the one way every
-/// credential-bearing file here gets written.
-pub(crate) fn write_private(path: &Path, data: &str) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    let mut temp_name = path
-        .file_name()
-        .map_or_default(std::ffi::OsStr::to_os_string);
-    temp_name.push(".tmp");
-    let temp_path = path.with_file_name(temp_name);
-    std::fs::write(&temp_path, data).map_err(|e| e.to_string())?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&temp_path, std::fs::Permissions::from_mode(0o600));
-    }
-    std::fs::rename(temp_path, path).map_err(|e| e.to_string())?;
-    Ok(())
 }
 
 fn read_ini(path: &Path) -> (String, String) {

@@ -23,7 +23,8 @@
 //!
 //! WHERE THE LIST LIVES. `~/.config/divoom-control/links.json`, or the file
 //! `DIVOOM_LINKS_PATH` names. It is a plain record of what was connected —
-//! not a secret, not a cache of anything derivable — and it is written
+//! not a cache of anything derivable, and private, because a Wi-Fi link's
+//! arguments hold the panel's token — and it is written
 //! atomically (temp file + rename) so a crash mid-write cannot leave a
 //! half-written list that reads as "no panels" and silently drops the user's
 //! panels on the next start.
@@ -135,8 +136,8 @@ pub fn load_from(path: &std::path::Path) -> State {
     serde_json::from_str(&text).unwrap_or_default()
 }
 
-/// Write the saved list to `path`, atomically: a temp file beside it, then a
-/// rename.
+/// Write the saved list to `path`, whole (`private_file`): a Wi-Fi link's
+/// arguments hold the panel's token, so it is this user's alone.
 ///
 /// A half-written list would read as "no panels" and silently drop the
 /// user's panels on the next start.
@@ -146,13 +147,8 @@ pub fn load_from(path: &std::path::Path) -> State {
 /// When the list cannot be written: no directory to write it in, or the
 /// filesystem refused the write.
 pub fn save_to(path: &std::path::Path, state: &State) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
     let text = serde_json::to_string_pretty(state).map_err(|e| e.to_string())?;
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+    crate::private_file::write_private(path, &text)
 }
 
 /// Drop the wall slots `reported` does not admit (a wall left with none is

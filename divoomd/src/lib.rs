@@ -134,6 +134,7 @@ pub mod plural;
 #[cfg(test)]
 mod plural_tests;
 pub mod preview_url;
+pub mod private_file;
 pub mod protocol;
 pub mod render_widget;
 #[cfg(test)]

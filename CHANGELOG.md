@@ -7,6 +7,7 @@ shipped milestone (per the project planning docs).
 ## Unreleased
 
 - **A Wi-Fi panel's token is not logged or shown (DV.WIFITOKENSHOWN).** Adding a Wi-Fi screen wrote its token in clear to the page's log, and Settings drew it in the table of registered screens. The token is what lets a program command the panel. The log and the table say that a token is saved now, never which; the page is no longer sent the value, and no debug print of a link, a request or the Wi-Fi transport holds it.
+- **A credentials file is private from its first byte (DV.PRIVATEWRITEMODE).** The daemon wrote a password or a login token to a temporary file under a fixed name, readable by other accounts, and closed it off afterwards; a failure to do so was ignored. The temporary file is created for this user alone under a random name now, and a write that cannot be private ends with its reason. The list of linked panels goes the same way, because a Wi-Fi link holds the panel's token.
 
 ## v0.48.0 — The hot channel's panel list saves whole, Wi-Fi panels included, and a panel taken off stays off
 

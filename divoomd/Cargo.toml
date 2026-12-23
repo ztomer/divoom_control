@@ -83,6 +83,8 @@ minilzo-rs = "0.6"
 # Unix seconds -> ISO dates for the hot-channel snapshots (civil_time.rs);
 # replaced a hand-rolled Hinnant civil_from_days (DV.JIFFTIME). No time zones
 # are read, so the tz/tzdb default features stay off.
+# The private temporary file behind every whole-file write (private_file.rs).
+tempfile = "3"
 jiff = { version = "1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
 
 # Now-playing + album artwork as real bytes (macOS MediaRemote via an
@@ -102,7 +104,6 @@ objc2-core-foundation = { version = "0.3.2", default-features = false, features 
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "test-util"] }
-tempfile = "3"
 lazy_static = "1.4"
 
 [lints]
