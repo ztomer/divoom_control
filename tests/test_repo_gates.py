@@ -135,7 +135,7 @@ def test_default_run_includes_the_python_suite():
     """The baseline the fast-mode test is a delta against."""
     r = _run(REPO_GATES, "--dry-run")
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "py_ci.sh" in r.stdout, r.stdout
+    assert "./scripts/py_ci.sh" in r.stdout, r.stdout
 
 
 @requires_goh
@@ -150,7 +150,8 @@ def test_fast_mode_announces_and_actually_skips():
     assert r.returncode == 0, r.stdout + r.stderr
     combined = r.stdout + r.stderr
     assert "SKIPPING" in combined, f"fast mode did not announce itself:\n{combined}"
-    assert "py_ci.sh" not in r.stdout, "fast mode announced a skip it did not perform:\n" + r.stdout
+    # `./`: the step itself; the retired library's step names the script in its scope.
+    assert "./scripts/py_ci.sh" not in r.stdout, "fast mode announced a skip it did not perform:\n" + r.stdout
 
 
 @requires_goh

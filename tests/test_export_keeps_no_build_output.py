@@ -46,6 +46,7 @@ def test_the_python_step_builds_the_daemon_its_tests_spawn():
     script = (ROOT / "scripts" / "py_ci.sh").read_text()
     code = "\n".join(line for line in script.splitlines() if not line.lstrip().startswith("#"))
     build = re.search(r"(?m)^\s*cargo build -p divoomd --locked\s*$", code)
-    pytest = re.search(r"python3 -m pytest", code)
+    # The retired library's suite (`--legacy`) spawns no daemon, so it needs no build.
+    pytest = re.search(r"python3 -m pytest (?!examples/tests)", code)
     assert build, "scripts/py_ci.sh must build the daemon the spawning tests run"
     assert pytest and build.start() < pytest.start(), "the daemon must be built BEFORE the suite that spawns it"

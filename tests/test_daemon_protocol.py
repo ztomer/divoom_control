@@ -177,3 +177,29 @@ def test_subscribe_names_its_client_when_asked():
     assert seen[0]["command"] == SUBSCRIBE_COMMAND
     assert seen[0]["args"] == {"client_id": "divoom-gui"}
     assert "client_id" not in seen[1]["args"]
+
+
+# ── exclusive RPC timeout (R53 round 32) ────────────────────────────────
+
+
+def test_exclusive_rpcs_use_long_read_timeout():
+    """The daemon enqueues the acquire behind an in-flight push. On the 2 s
+    default the client gave up while the daemon acquired: an orphaned token and
+    a wedged device."""
+    from divoom_client.daemon_config import load_daemon_config
+
+    expected = load_daemon_config().sync_read_timeout
+    assert expected >= 100  # sanity: it's the long (sync_artwork) timeout, not 2s
+
+    c = object.__new__(DaemonClient)
+    seen = {}
+
+    def _fake_send(command, args=None, *, read_timeout=None, **kw):
+        seen[command] = read_timeout
+        return {"success": True}
+
+    c.send_command = _fake_send
+    c.exclusive_start("tok")
+    c.exclusive_end("tok")
+    assert seen["exclusive_start"] == expected
+    assert seen["exclusive_end"] == expected

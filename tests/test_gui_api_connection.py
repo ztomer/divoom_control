@@ -135,6 +135,23 @@ class TestConnectionApiCoverage(unittest.TestCase):
         mock_thread.assert_not_called()
 
 
+def test_connection_scan_devices_calls_client():
+    """R53 round 32: scan_devices read `self._client` as a property, got the bound
+    method and answered an empty list for every scan."""
+    from divoom_gui.api.connection import ConnectionApi
+
+    class _Client:
+        def scan(self, timeout, limit):
+            return {"devices": [{"mac": "AA:BB"}]}
+
+    state = {"_daemon_client": _Client()}
+    api = object.__new__(ConnectionApi)
+    api._state_getter = lambda: state
+
+    res = json.loads(api.scan_devices())
+    assert res == [{"mac": "AA:BB"}], "scan_devices must reach client.scan, not a bound method"
+
+
 # ── R61 planning item 1 coverage push: DivoomGuiAPI top-level (gui_api.py)
 # — thin pass-through wrappers (switch_channel,
 # get_alarms, live_job_*, device_call, ...) that the collaborator-level tests

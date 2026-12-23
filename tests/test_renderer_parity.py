@@ -35,7 +35,6 @@ import time
 
 import pytest
 
-
 # ── a daemon, without the radio ──────────────────────────────────────────────
 
 
@@ -227,21 +226,7 @@ def test_sysmon_frame_is_the_daemons_own_renderer_at_every_size(daemon_socket):
         assert len(base64.b64decode(old["frame_rgb_b64"])) == size * size * 3
 
 
-# ── stocks: the Python renderer still exists; it is not the device's ─────────
-
-
-def test_the_python_stock_renderer_is_reference_only_not_the_devices():
-    """`divoom_lib` renders a stock tile too — and nothing pushes it.
-
-    The device gets `live_jobs/render.rs::render_stock` via the live job. The
-    Python one is what `media_sync.apply_stock_ticker` draws for the GUI, which
-    is exactly the second implementation P3.1 removes. Recorded here so the
-    removal reads as intentional rather than as lost functionality.
-    """
-    from divoom_legacy.utils import media_source
-
-    assert hasattr(media_source, "render_stock_ticker_frame")
-    assert hasattr(media_source, "fetch_stock_ticker")
+# ── the kinds the GUI routes to ──────────────────────────────────────────────
 
 
 def test_the_daemon_exposes_the_kinds_p3_will_route_to(daemon_socket):

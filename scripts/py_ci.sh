@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Divoom-specific local-CI step: the Python suite under its coverage floor,
-# then the retired library's suite. Kept as its own script because
-# scripts/ci_local.sh is a thin driver over gates_of_heck's local_ci.sh, and
-# the floor's scope (two packages, not three) is something a generic runner
-# cannot express.
+# Divoom-specific local-CI step: the Python suite under its coverage floor (the
+# retired library's suite is a step of its own, scripts/legacy_tests.sh, which
+# runs `py_ci.sh --legacy`: one script starts pytest, on one interpreter).
+# Kept as its own script because scripts/ci_local.sh is a thin driver over
+# gates_of_heck's local_ci.sh, and the floor's scope (two packages, not three)
+# is something a generic runner cannot express.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -22,6 +23,16 @@ ACTUAL_PY="$(python3 -c 'import sys; print(f"{sys.version_info.major}.{sys.versi
     echo "ERROR: python ${ACTUAL_PY} != committed .python-version ${EXPECTED_PY}" >&2
     exit 1
 }
+
+# The retired library's suite, and nothing else: no coverage floor (nothing in the
+# product runs that code) and no daemon.
+if [ "${1:-}" = "--legacy" ]; then
+    workers="${DIVOOM_PY_WORKERS:-$(goh_workers)}"
+    info "pytest examples/tests -n ${workers} (the retired library, standalone)"
+    python3 -m pytest examples/tests -q -p no:cacheprovider -n "$workers"
+    ok "legacy suite green"
+    exit 0
+fi
 
 # No native dylib to build: the C encoders it produced are Rust in the daemon
 # binary now (phase L4), built by the cargo step below.
@@ -139,7 +150,7 @@ trap restore_ble_free EXIT
 info "cargo build -p divoomd --locked (the daemon the spawning tests run)"
 cargo build -p divoomd --locked
 
-# Both suites run across pytest-xdist workers (CIP.DIVOOMCONTROL, 2026-11-15): serial, this
+# The suite runs across pytest-xdist workers (CIP.DIVOOMCONTROL, 2026-11-15): serial, this
 # step was 327 s of a 953 s push gate on one core. Measured back to back at load ~87: serial
 # 461 s, -n 8 72 s, both 2506 passed / 239 skipped, coverage 92.02% serial against 92.00%
 # (pytest-cov combines the workers' data; the floor below binds either way).
@@ -154,11 +165,3 @@ python3 -m pytest -q -n "$workers" \
     --cov-report=term-missing:skip-covered \
     --cov-precision="$COV_PRECISION" \
     --cov-fail-under="$COV_MIN"
-
-# The retired library's own suite (examples/divoom_legacy + examples/tests,
-# standalone since 2026-09-14). Not in the coverage floor -- nothing in the
-# product runs that code -- but it stays green: it is the executable spec the
-# device_call parity and positional-args gates read their signatures from.
-info "pytest examples/tests (the retired library, standalone)"
-python3 -m pytest examples/tests -q -p no:cacheprovider -n "$workers"
-ok "legacy suite green"
