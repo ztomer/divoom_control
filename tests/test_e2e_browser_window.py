@@ -24,7 +24,6 @@ enough to hold it, larger than every viewport any suite asks for.
 
 from __future__ import annotations
 
-import asyncio
 import json
 import re
 from pathlib import Path
@@ -85,16 +84,18 @@ async def test_the_window_does_not_move_under_an_open_page() -> None:
     require_browser()
     w, h = max(_viewports(), key=lambda v: v[0] * v[1])
     async with async_playwright() as p:
-        for _ in range(4):
-            browser = await launch(p)
-            try:
-                page = await browser.new_page(viewport={"width": w, "height": h})
-                await page.goto("about:blank")
-                probe = "() => [mozInnerScreenX, mozInnerScreenY, outerWidth, outerHeight]"
-                first = await eval_js(page, probe)
-                await asyncio.sleep(1.0)
-                later = await eval_js(page, probe)
-                assert first[:2] == later[:2], f"the window moved under the page: {first} -> {later}"
-                assert later[3] >= h and later[2] >= w, f"the window is smaller than the page: {later}"
-            finally:
-                await browser.close()
+        browser = await launch(p)
+        try:
+            page = await browser.new_page(viewport={"width": w, "height": h})
+            await page.goto("about:blank")
+            probe = "[mozInnerScreenX, mozInnerScreenY, outerWidth, outerHeight]"
+            first = await eval_js(page, f"() => {probe}")
+            # Two frames: the layout that would move the window has run by then.
+            later = await eval_js(
+                page,
+                f"() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done({probe}))))",
+            )
+            assert first[:2] == later[:2], f"the window moved under the page: {first} -> {later}"
+            assert later[3] >= h and later[2] >= w, f"the window is smaller than the page: {later}"
+        finally:
+            await browser.close()

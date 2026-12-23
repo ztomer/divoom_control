@@ -72,6 +72,7 @@ def test_rust_set_routing(rust_daemon_ctx):
 def test_rust_tcp_token_auth():
     # Resolved by VERSION: see tests/support/daemon_binary.py
     from tests.support.daemon_binary import require_divoomd
+    from tests.support.gui_daemon_stack import free_port
 
     bin_path = require_divoomd()
 
@@ -80,7 +81,7 @@ def test_rust_tcp_token_auth():
         os.remove(sp)
 
     host = "127.0.0.1"
-    port = 9099
+    port = free_port()
     token = "my_secret_token"
 
     # Spawn divoomd with TCP listener enabled and token auth required
@@ -147,7 +148,7 @@ def test_rust_status_with_nothing_connected_reports_nothing():
     from tests.support.daemon_binary import require_divoomd
 
     bin_path = require_divoomd()
-    sp = "/tmp/divoomd_test_status_empty.sock"
+    sp = f"/tmp/divoomd_test_status_empty_{os.getpid()}.sock"
     if os.path.exists(sp):
         os.remove(sp)
     proc = subprocess.Popen(

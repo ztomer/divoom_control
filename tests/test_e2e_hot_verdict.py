@@ -21,6 +21,7 @@ import time
 
 import pytest
 
+from tests.support import page_clock
 from tests.support.browser import add_init_js, eval_js, install_toast_recorder, launch, require_browser, wait_js
 from tests.test_e2e_hot_channel_sync_button import INDEX_HTML
 
@@ -78,9 +79,8 @@ async def _open(p, verdicts):
 
     browser = await launch(p)
     page = await browser.new_page()
-    # Date.now() pinned (what hot_verdict.js reads); timers still run. Not
-    # page.clock: on the e2e browser (Firefox) it measured no effect.
-    await add_init_js(page, f"Date.now = () => {_NOW * 1000};")
+    # Date.now() pinned (what hot_verdict.js reads), and time passes when a test says so.
+    await page_clock.install(page, now_ms=_NOW * 1000)
     await add_init_js(page, _MOCK_API.replace("%VERDICTS%", json.dumps(verdicts)))
     await install_toast_recorder(page)
     await page.goto(f"file://{INDEX_HTML}")
@@ -143,7 +143,7 @@ async def test_a_failure_replaces_the_success_and_nothing_vanishes():
                 [PANEL, schedule_failed(60)],
             )
             await wait_js(page, "() => document.getElementById('hot-verdict').dataset.kind === 'fail'")
-            await page.wait_for_timeout(3500)  # the old verdict was gone after 3 s
+            await page_clock.advance(page, 3500)  # the old verdict was gone after 3 s
             line = await eval_js(page, _LINE)
             assert line["kind"] == "fail" and line["glyph"] == "✗", line
 

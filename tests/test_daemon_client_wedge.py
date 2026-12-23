@@ -30,14 +30,8 @@ def _sock_path() -> str:
     return f"/tmp/divoom_wedge_{os.getpid()}.sock"
 
 
-def _serve(sp, on_accept):
-    """Listen, accept ONE connection, hand it to ``on_accept(conn)``."""
-    if os.path.exists(sp):
-        os.remove(sp)
-    srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    srv.bind(sp)
-    srv.listen(1)
-    srv.settimeout(5.0)
+def _serve(srv, on_accept):
+    """Accept ONE connection, hand it to ``on_accept(conn)``."""
     try:
         conn, _ = srv.accept()
         on_accept(conn)
@@ -46,12 +40,30 @@ def _serve(sp, on_accept):
 
 
 def _start(sp, on_accept):
-    ready = threading.Event()
-    t = threading.Thread(target=_serve, args=(sp, on_accept), daemon=True)
+    """A fake daemon, listening before this returns."""
+    if os.path.exists(sp):
+        os.remove(sp)
+    srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    srv.bind(sp)
+    srv.listen(1)
+    srv.settimeout(5.0)
+    t = threading.Thread(target=_serve, args=(srv, on_accept), daemon=True)
     t.start()
-    # Give the listener a moment to bind before the client connects.
-    time.sleep(0.2)
     return t
+
+
+class _Silent:
+    """A daemon that holds the connection until the test lets go. A client that
+    never gives up is let go after five seconds, over every ceiling below."""
+
+    def __init__(self, first: bytes = b""):
+        self.first = first
+        self.released = threading.Event()
+
+    def __call__(self, conn):
+        if self.first:
+            conn.sendall(self.first)
+        self.released.wait(5.0)
 
 
 def _cleanup(sp, t):
@@ -65,15 +77,15 @@ def test_send_command_does_not_hang_on_silent_daemon():
     not block forever. This is the exact client-side failure mode of a wedged
     ``BleCentral`` daemon (R57 #1)."""
     sp = _sock_path()
-    # Accept then hold the connection open; never send a reply. The client's
-    # read_timeout must fire well before this sleep ends.
-    t = _start(sp, lambda conn: time.sleep(1.0))
+    daemon = _Silent()
+    t = _start(sp, daemon)
 
     start = time.monotonic()
     try:
-        reply = DaemonClient(sp, timeout=0.5).send_command("get_status", read_timeout=0.5)
+        reply = DaemonClient(sp, timeout=5.0).send_command("get_status", read_timeout=0.05)
     finally:
         elapsed = time.monotonic() - start
+        daemon.released.set()
         _cleanup(sp, t)
 
     assert reply.get("success") is False
@@ -86,18 +98,14 @@ def test_send_command_does_not_hang_on_unterminated_frame():
     """A daemon that sends bytes with no newline must still time out cleanly
     (never grow an unbounded buffer, never hang). R57 #2."""
     sp = _sock_path()
-
-    def on_accept(conn):
-        # Send an incomplete frame (no trailing newline) then hold.
-        conn.sendall(b'{"success": false')  # never terminated
-        time.sleep(1.0)
-
-    t = _start(sp, on_accept)
+    daemon = _Silent(b'{"success": false')  # never terminated
+    t = _start(sp, daemon)
     start = time.monotonic()
     try:
-        reply = DaemonClient(sp, timeout=0.5).send_command("get_status", read_timeout=0.5)
+        reply = DaemonClient(sp, timeout=5.0).send_command("get_status", read_timeout=0.05)
     finally:
         elapsed = time.monotonic() - start
+        daemon.released.set()
         _cleanup(sp, t)
 
     assert reply.get("success") is False

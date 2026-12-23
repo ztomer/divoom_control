@@ -10,17 +10,21 @@ reuse, the guards around it, and the fact that the "not verified on hardware"
 caveat is actually on screen.
 """
 
-import pytest
 from pathlib import Path
+
+import pytest
+
 from tests.support.browser import (
     add_init_js,
     eval_js,
     install_toast_recorder,
-    launch as launch_browser,
     require_browser,
     toast_condition,
     wait_js,
     wait_toast,
+)
+from tests.support.browser import (
+    launch as launch_browser,
 )
 
 INDEX_HTML = Path(__file__).parent.parent / "divoom_gui" / "web_ui" / "index.html"
@@ -64,7 +68,10 @@ async def _open(p, *, with_device=True):
             ".discoveredDevices = [{ address: 'E9:DITOO', name: 'Ditoo-light-2' }]; }",
         )
     else:
-        await eval_js(page, "() => { window.requireDevice = () => false; }")
+        await eval_js(
+            page,
+            "() => { window.__gated = 0; window.requireDevice = () => { window.__gated += 1; return false; }; }",
+        )
     # The Text panel is not the default (Clock is). The channel tabs are
     # `.tab-btn[data-channel=...]`, and clicking one is what fires
     # channels_core.js's showChannelPanel.
@@ -103,7 +110,7 @@ async def test_empty_text_does_not_call_the_backend():
         try:
             await page.fill("#text-content-input", "   ")
             await page.click("#send-danmaku-btn")
-            await page.wait_for_timeout(300)
+            await wait_toast(page, "Enter some text first")  # the handler's answer: it has run
             assert await eval_js(page, "() => window.__calls.length") == 0
         finally:
             await browser.close()
@@ -120,7 +127,14 @@ async def test_no_device_does_not_call_the_backend():
         try:
             await page.fill("#text-content-input", "hello")
             await page.click("#send-danmaku-btn")
-            await page.wait_for_timeout(300)
+            await wait_toast(page, "Connect a device first")  # no panel at all: the handler said so
+
+            await eval_js(
+                page,
+                "() => { window.DivoomState.discoveredDevices = [{ address: 'E9:DITOO', name: 'Ditoo-light-2' }]; }",
+            )
+            await page.click("#send-danmaku-btn")
+            await wait_js(page, "() => window.__gated > 0")  # a panel, not linked: the gate refused
             assert await eval_js(page, "() => window.__calls.length") == 0
         finally:
             await browser.close()
@@ -139,7 +153,7 @@ async def test_the_overlay_button_does_not_also_push_text():
             await page.fill("#text-content-input", "hello")
             await page.click("#send-danmaku-btn")
             await wait_js(page, "() => window.__calls.length > 0")
-            await page.wait_for_timeout(200)
+            await wait_toast(page, "Overlay sent")  # the reply is handled: the click is over
 
             names = await eval_js(page, "() => window.__calls.map(c => c[0])")
             assert names == ["danmaku"], names

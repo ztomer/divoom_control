@@ -27,7 +27,8 @@ import time
 from pathlib import Path
 
 import pytest
-from tests.support.browser import add_init_js, eval_js, launch_sync, UI_TIMEOUT_MS
+
+from tests.support.browser import UI_TIMEOUT_MS, add_init_js, eval_js, launch_sync
 
 try:
     from playwright.sync_api import sync_playwright
@@ -175,6 +176,20 @@ def _node_bench_position(page, node) -> tuple:
     return (bb["x"] - ox, bb["y"] - oy)
 
 
+def _drag(page, start: tuple, end: tuple, *, steps: int) -> None:
+    """One drag, over when the page has handled its mouseup."""
+    eval_js(
+        page,
+        """() => { window.__dropped = new Promise(done =>
+            window.addEventListener('mouseup', () => setTimeout(done, 0), { once: true, capture: true })); }""",
+    )
+    page.mouse.move(*start)
+    page.mouse.down()
+    page.mouse.move(*end, steps=steps)
+    page.mouse.up()
+    eval_js(page, "() => window.__dropped")
+
+
 # ── Tests ────────────────────────────────────────────────────────────────────
 
 
@@ -191,7 +206,7 @@ def test_bench_canvas_renders_node(browser):
         _open_bench(page)
 
         eval_js(page, SEED_BENCH_NODE_JS)
-        page.wait_for_timeout(50)
+        page.wait_for_selector(".spatial-node")
 
         nodes = page.query_selector_all(".spatial-node")
         assert len(nodes) == 1, f"expected 1 node after seed, got {len(nodes)}"
@@ -215,7 +230,7 @@ def test_bench_canvas_drag_node_updates_position(browser):
         page.goto(url, wait_until="domcontentloaded")
         _open_bench(page)
         eval_js(page, SEED_BENCH_NODE_JS)
-        page.wait_for_timeout(50)
+        page.wait_for_selector(".spatial-node")
 
         node = page.query_selector(".spatial-node")
         assert node is not None
@@ -225,11 +240,7 @@ def test_bench_canvas_drag_node_updates_position(browser):
         cy = bb["y"] + bb["height"] / 2
 
         # Drag the node (+50, +40)
-        page.mouse.move(cx, cy)
-        page.mouse.down()
-        page.mouse.move(cx + 50, cy + 40, steps=5)
-        page.mouse.up()
-        page.wait_for_timeout(50)
+        _drag(page, (cx, cy), (cx + 50, cy + 40), steps=5)
 
         nx, ny = _node_bench_position(page, node)
         assert 85 <= nx <= 95, f"expected new x~90, got {nx}"
@@ -254,7 +265,7 @@ def test_bench_canvas_drag_node_clamped(browser):
         page.goto(url, wait_until="domcontentloaded")
         _open_bench(page)
         eval_js(page, SEED_BENCH_NODE_JS)
-        page.wait_for_timeout(50)
+        page.wait_for_selector(".spatial-node")
 
         node = page.query_selector(".spatial-node")
         assert node is not None
@@ -263,12 +274,9 @@ def test_bench_canvas_drag_node_clamped(browser):
         cx = bb["x"] + bb["width"] / 2
         cy = bb["y"] + bb["height"] / 2
 
-        # Drag far to the bottom-right (+2000, +2000)
-        page.mouse.move(cx, cy)
-        page.mouse.down()
-        page.mouse.move(cx + 2000, cy + 2000, steps=10)
-        page.mouse.up()
-        page.wait_for_timeout(50)
+        # To the viewport's far corner: past the bench on both axes, and still
+        # inside the window (a mouseup outside it never reaches the page).
+        _drag(page, (cx, cy), (1278, 798), steps=10)
 
         nx, ny = _node_bench_position(page, node)
         dims = eval_js(
@@ -286,10 +294,8 @@ def test_bench_canvas_drag_node_clamped(browser):
         )
         max_x = dims["cw"] - dims["nw"]
         max_y = dims["ch"] - dims["nh"]
-        assert nx <= max_x + 2, f"node x={nx} exceeds clamp {max_x}"
-        assert ny <= max_y + 2, f"node y={ny} exceeds clamp {max_y}"
-        assert nx >= 0, f"node went off-screen left: x={nx}"
-        assert ny >= 0, f"node went off-screen top: y={ny}"
+        assert abs(nx - max_x) <= 2, f"node x={nx} is not at the clamp {max_x}"
+        assert abs(ny - max_y) <= 2, f"node y={ny} is not at the clamp {max_y}"
         context.close()
 
 
@@ -305,7 +311,7 @@ def test_bench_drag_does_not_trigger_appbar_drag(browser):
         page.goto(url, wait_until="domcontentloaded")
         _open_bench(page)
         eval_js(page, SEED_BENCH_NODE_JS)
-        page.wait_for_timeout(50)
+        page.wait_for_selector(".spatial-node")
 
         node = page.query_selector(".spatial-node")
         assert node is not None
@@ -314,11 +320,7 @@ def test_bench_drag_does_not_trigger_appbar_drag(browser):
         cx = bb["x"] + bb["width"] / 2
         cy = bb["y"] + bb["height"] / 2
 
-        page.mouse.move(cx, cy)
-        page.mouse.down()
-        page.mouse.move(cx + 30, cy + 20, steps=5)
-        page.mouse.up()
-        page.wait_for_timeout(50)
+        _drag(page, (cx, cy), (cx + 30, cy + 20), steps=5)
 
         drag_calls = eval_js(page, "window._dragCalls")
         assert drag_calls == [], f"node drag must not call drag_window: {drag_calls}"
@@ -337,7 +339,7 @@ def test_two_nodes_can_be_dragged_independently(browser):
         page.goto(url, wait_until="domcontentloaded")
         _open_bench(page)
         eval_js(page, SEED_TWO_BENCH_NODES_JS)
-        page.wait_for_timeout(50)
+        page.locator(".spatial-node").nth(1).wait_for()
 
         nodes = page.query_selector_all(".spatial-node")
         assert len(nodes) == 2
@@ -350,11 +352,7 @@ def test_two_nodes_can_be_dragged_independently(browser):
         bb_a = node_a.bounding_box()
         cx = bb_a["x"] + bb_a["width"] / 2
         cy = bb_a["y"] + bb_a["height"] / 2
-        page.mouse.move(cx, cy)
-        page.mouse.down()
-        page.mouse.move(cx + 40, cy + 30, steps=5)
-        page.mouse.up()
-        page.wait_for_timeout(50)
+        _drag(page, (cx, cy), (cx + 40, cy + 30), steps=5)
 
         # Node B should be unaffected
         bx_after, by_after = _node_bench_position(page, node_b)

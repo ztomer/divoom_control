@@ -10,12 +10,12 @@ import asyncio
 import logging
 import os
 import sys
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from PIL import Image
-
 from divoom_legacy.display import Display
+from PIL import Image
 
 # Add repo root to sys.path so divoom_lib imports resolve in CI.
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -73,6 +73,20 @@ def test_image(tmp_path) -> str:
     return path
 
 
+@pytest.fixture
+def poll_clock(monkeypatch) -> list[float]:
+    """The wrapper's clock: only its own sleeps move it. Holds each sleep."""
+    slept: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        slept.append(seconds)
+        assert len(slept) < 100, "the poll never gave up"
+
+    loop = SimpleNamespace(time=lambda: sum(slept))
+    monkeypatch.setattr("divoom_legacy.display.asyncio", SimpleNamespace(sleep=sleep, get_running_loop=lambda: loop))
+    return slept
+
+
 # ── Tests ────────────────────────────────────────────────────────────
 
 
@@ -100,7 +114,9 @@ async def test_display_image_returns_false_when_show_image_fails(display: Displa
 
 
 @pytest.mark.asyncio
-async def test_display_image_wait_for_display_polls_until_mode_matches(display: Display, test_image: str) -> None:
+async def test_display_image_wait_for_display_polls_until_mode_matches(
+    display: Display, test_image: str, poll_clock: list[float]
+) -> None:
     """wait_for_display=True polls get_work_mode until device reports design channel."""
     mode_sequence = [WORK_MODE_CLOCK, WORK_MODE_CLOCK, WORK_MODE_DESIGN]
 
@@ -115,10 +131,13 @@ async def test_display_image_wait_for_display_polls_until_mode_matches(display: 
     ):
         result = await display.display_image(test_image, wait_for_display=True, poll_timeout_s=2.0)
     assert result is True
+    assert poll_clock == [POLL_INTERVAL_S_DEFAULT] * 2  # one wait after each "clock" answer
 
 
 @pytest.mark.asyncio
-async def test_display_image_wait_for_display_times_out(display: Display, test_image: str) -> None:
+async def test_display_image_wait_for_display_times_out(
+    display: Display, test_image: str, poll_clock: list[float]
+) -> None:
     """If the device never reports the design channel, return False after timeout."""
 
     async def always_clock() -> int:
@@ -128,9 +147,9 @@ async def test_display_image_wait_for_display_times_out(display: Display, test_i
         patch.object(display, "show_image", new=AsyncMock(return_value=True)),
         patch.object(display, "_get_work_mode", new=AsyncMock(side_effect=always_clock)),
     ):
-        # Short timeout so the test is fast.
-        result = await display.display_image(test_image, wait_for_display=True, poll_timeout_s=0.5)
+        result = await display.display_image(test_image, wait_for_display=True, poll_timeout_s=POLL_TIMEOUT_S_DEFAULT)
     assert result is False
+    assert POLL_TIMEOUT_S_DEFAULT <= sum(poll_clock) < POLL_TIMEOUT_S_DEFAULT + 2 * POLL_INTERVAL_S_DEFAULT
 
 
 @pytest.mark.asyncio
@@ -179,7 +198,9 @@ async def test_get_work_mode_uses_lan_when_present(display: Display) -> None:
 
 
 @pytest.mark.asyncio
-async def test_display_image_polling_loop_survives_get_work_mode_exception(display: Display, test_image: str) -> None:
+async def test_display_image_polling_loop_survives_get_work_mode_exception(
+    display: Display, test_image: str, poll_clock: list[float]
+) -> None:
     """R61: display_image's own polling loop wraps `self._get_work_mode()` in a
     try/except (distinct from `_get_work_mode`'s internal exception handling) —
     a transient failure mid-poll must not abort the wait, and the loop should
@@ -196,8 +217,7 @@ async def test_display_image_polling_loop_survives_get_work_mode_exception(displ
     with (
         patch.object(display, "show_image", new=AsyncMock(return_value=True)),
         patch.object(display, "_get_work_mode", new=AsyncMock(side_effect=flaky_then_ok)),
-        patch("divoom_legacy.display.asyncio.sleep", new=AsyncMock()),
     ):
         result = await display.display_image(test_image, wait_for_display=True, poll_timeout_s=2.0)
     assert result is True
-    assert call_count >= 2
+    assert (call_count, len(poll_clock)) == (2, 1)
