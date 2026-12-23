@@ -108,6 +108,7 @@ pub async fn notify_owner(title: &str, body: &str, priority: &str) -> Result<(),
             "no owner-alert channel configured ({PUSH_URL_ENV} is unset and {ESTATE_ENV_FILE} has no such key)"
         ));
     };
+    let url = crate::outside::allowed(url);
     let client = reqwest::Client::builder()
         .timeout(TIMEOUT)
         .build()

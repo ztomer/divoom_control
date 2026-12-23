@@ -20,6 +20,8 @@ pub mod tests {
 
     use crate::command_args::{ArgType, Required, COMMAND_ARGS};
     use crate::daemon::{Daemon, DeviceTransport};
+    use crate::outside::Server;
+    use crate::outside_tests::FakeServer;
     use crate::protocol::{make_request, ErrorCode};
     use crate::socket_server::Handler;
 
@@ -251,6 +253,13 @@ pub mod tests {
 
     #[tokio::test]
     async fn no_device_call_fails_without_a_code() {
+        // `hot_update` starts a task that asks the vendor for its file list:
+        // here a stand-in refuses it.
+        let _cloud = FakeServer::start(
+            Server::Cloud,
+            |_| json!({"ReturnCode": 1, "ReturnMessage": "refused"}),
+        )
+        .await;
         let mut f = Findings::default();
         for failing in [false, true] {
             let d = with_panel(failing).await;

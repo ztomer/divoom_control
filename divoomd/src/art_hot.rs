@@ -8,12 +8,11 @@ use std::sync::Arc;
 
 use crate::art::{device_type_for_size, HotProgress};
 use crate::daemon::Daemon;
+use crate::outside::{url, Server};
 
 #[cfg(feature = "ble")]
 mod session;
 
-const HOT_API: &str = "https://appin.divoom-gz.com/Hot/GetHotFiles32";
-const HOT_FILE_BASE: &str = "https://fin.divoom-gz.com/";
 // Both describe how bytes are paced ONTO a device. Without `ble` there is no
 // transport to pace, and the hot session that reads them is gated out.
 #[cfg(feature = "ble")]
@@ -163,7 +162,7 @@ async fn fetch_hot_manifest(
 ) -> Result<Vec<HotFile>, String> {
     let body = serde_json::json!({"DeviceType": device_type, "IsTest": false});
     let resp = client
-        .post(HOT_API)
+        .post(url(Server::Cloud, "Hot/GetHotFiles32"))
         .json(&body)
         .send()
         .await
@@ -173,7 +172,7 @@ async fn fetch_hot_manifest(
 }
 
 async fn download_hot_file(client: &reqwest::Client, f: &mut HotFile) -> bool {
-    let url = format!("{HOT_FILE_BASE}{}", f.file_id);
+    let url = url(Server::Files, &f.file_id);
     let Ok(resp) = client.get(&url).send().await else {
         return false;
     };

@@ -13,9 +13,8 @@
 use serde_json::{json, Value};
 use std::time::Duration;
 
-use crate::cloud::{
-    get_credentials, load_virtual_device, DivoomCredentials, BASE_URL, TIMEOUT_SECS,
-};
+use crate::cloud::{get_credentials, load_virtual_device, DivoomCredentials, TIMEOUT_SECS};
+use crate::outside::{url, Server};
 
 /// Default "Classify" for `GetCategoryFileListV2` (the pixel-art / monthly-best
 /// gallery) — matches the app's own default tab (`divoom_gui/web_ui/gallery.js`
@@ -66,7 +65,7 @@ pub async fn fetch_gallery(
         body
     };
 
-    let url = format!("{BASE_URL}/GetCategoryFileListV2");
+    let url = url(Server::Cloud, "GetCategoryFileListV2");
     let mut req_body = make_request(&creds);
     let mut resp = client
         .post(&url)
@@ -154,7 +153,7 @@ pub async fn get_category_file_list(classify: i64, limit: i64) -> Result<Value, 
         body
     };
 
-    let url = format!("{BASE_URL}/GetCategoryFileListV2");
+    let url = url(Server::Cloud, "GetCategoryFileListV2");
     let mut req_body = make_request(&creds);
     let mut resp = client
         .post(&url)
@@ -230,7 +229,7 @@ pub async fn search_weather_city(keyword: &str) -> Result<Value, String> {
         body
     };
 
-    let url = format!("{BASE_URL}/Weather/SearchCity");
+    let url = url(Server::Cloud, "Weather/SearchCity");
     let mut req_body = make_request(&creds);
     let mut resp = client
         .post(&url)
@@ -357,7 +356,7 @@ async fn get_aid_sleep_list(
         body
     };
 
-    let url = format!("{BASE_URL}/{cmd}");
+    let url = url(Server::Cloud, cmd);
     let mut req_body = make_request(&creds);
     let mut resp = client
         .post(&url)

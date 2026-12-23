@@ -20,6 +20,7 @@ use serde_json::{json, Value};
 
 use crate::daemon::Daemon;
 use crate::media::resolve_to_gif;
+use crate::outside::{url, Server};
 use crate::protocol::{err_code, ok_reply, ErrorCode, Request};
 
 /// Download a cloud artwork by `file_id` from the Divoom CDN (okhttp UA, 15s
@@ -36,7 +37,7 @@ pub async fn download_cloud_file(file_id: &str) -> Result<Vec<u8>, String> {
         .user_agent("okhttp/4.12.0")
         .build()
         .map_err(|e| format!("client build failed: {e}"))?;
-    let url = format!("https://fin.divoom-gz.com/{file_id}");
+    let url = url(Server::Files, file_id);
     let resp = client
         .get(&url)
         .send()

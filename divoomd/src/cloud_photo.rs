@@ -19,9 +19,8 @@
 use serde_json::{json, Value};
 use std::time::Duration;
 
-use crate::cloud::{
-    get_credentials, load_virtual_device, DivoomCredentials, BASE_URL, TIMEOUT_SECS,
-};
+use crate::cloud::{get_credentials, load_virtual_device, DivoomCredentials, TIMEOUT_SECS};
+use crate::outside::{url, Server};
 
 /// List the photo albums ("clocks") configured for the active device.
 ///
@@ -53,7 +52,7 @@ pub async fn get_photo_albums() -> Result<Value, String> {
         body
     };
 
-    let url = format!("{BASE_URL}/Photo/GetAlbumList");
+    let url = url(Server::Cloud, "Photo/GetAlbumList");
     let mut req_body = make_request(&creds);
     let mut resp = client
         .post(&url)

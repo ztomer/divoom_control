@@ -89,7 +89,7 @@ impl LanTransport {
         let body = self.build_body(command, extra);
         let client = reqwest::Client::new();
         let res = client
-            .post(self.base_url())
+            .post(crate::outside::allowed(self.base_url()))
             .header("Content-Type", "application/json")
             .json(&body)
             .timeout(std::time::Duration::from_secs(5))

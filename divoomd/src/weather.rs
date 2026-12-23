@@ -152,8 +152,7 @@ pub fn parse_wttr(body: &serde_json::Value) -> Option<WeatherInfo> {
 /// When the weather service cannot be reached, returns a non-2xx status, or
 /// answers a body with no current condition in it.
 pub async fn fetch(client: &reqwest::Client, location: &str) -> Result<WeatherInfo, String> {
-    let mut url = "https://wttr.in/".to_string();
-    url.push_str(location);
+    let url = crate::outside::url(crate::outside::Server::Weather, location);
     let resp = client
         .get(&url)
         .query(&[("format", "j1")])

@@ -19,10 +19,10 @@
 //! twenty-eight reads in the daemon answered it.
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use std::path::{Path, PathBuf};
 
-    fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+    pub fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
         for e in std::fs::read_dir(dir).expect("readable src").flatten() {
             let p = e.path();
             if p.is_dir() {
@@ -34,7 +34,7 @@ mod tests {
     }
 
     /// A file that is test code from top to bottom.
-    fn is_test_file(p: &Path) -> bool {
+    pub fn is_test_file(p: &Path) -> bool {
         let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
         name.ends_with("_tests.rs") || name == "tests.rs" || name == "test_pause.rs"
     }
@@ -42,7 +42,7 @@ mod tests {
     /// The lines of `src` that are not inside a `#[cfg(test)]` item, with
     /// their 1-based numbers. Braces are counted naively, which is enough
     /// for this tree (no test item opens a brace inside a string).
-    fn production_lines(src: &str) -> Vec<(usize, &str)> {
+    pub fn production_lines(src: &str) -> Vec<(usize, &str)> {
         let mut out = Vec::new();
         let mut lines = src.lines().enumerate();
         while let Some((n, line)) = lines.next() {

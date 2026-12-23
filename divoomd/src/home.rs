@@ -33,7 +33,7 @@ pub fn home() -> Option<PathBuf> {
 }
 
 /// Whether this process is a cargo test binary.
-fn under_test_harness() -> bool {
+pub(crate) fn under_test_harness() -> bool {
     static IS: OnceLock<bool> = OnceLock::new();
     *IS.get_or_init(|| std::env::current_exe().is_ok_and(|exe| is_cargo_test_binary(&exe)))
 }

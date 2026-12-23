@@ -16,7 +16,6 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 type HmacMd5 = Hmac<Md5>;
 
-pub(crate) const BASE_URL: &str = "https://appin.divoom-gz.com";
 const HMAC_KEY: &[u8] = b"DivoomBluetoothDevice<>?";
 pub(crate) const TIMEOUT_SECS: u64 = 15;
 const AUTH_FAIL_COOLDOWN_SECS: u64 = 120;
@@ -48,6 +47,7 @@ pub(crate) fn config_dir() -> Option<PathBuf> {
 }
 
 use crate::cloud_store::{load_cache, load_config, save_cache};
+use crate::outside::{url, Server};
 
 // Cloud gallery / category / weather endpoints live in `cloud_category.rs` to
 // keep this file under the 500-line house limit.
@@ -76,7 +76,7 @@ pub(crate) use crate::cloud_playlist::{get_my_playlists, get_playlist_images};
 
 pub(crate) async fn post_cloud(path: &str, body: &Value) -> Result<Value, String> {
     let client = reqwest::Client::new();
-    let url = format!("{BASE_URL}/{path}");
+    let url = url(Server::Cloud, path);
     let res = client
         .post(&url)
         .header("Content-Type", "application/json; charset=utf-8")
@@ -365,6 +365,7 @@ pub(crate) static TEST_MUTEX: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new()
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::outside_tests::FakeServer;
     use std::fs;
     use tempfile::TempDir;
 
@@ -471,20 +472,27 @@ mod tests {
         // Keep the host's keychain out of a unit test.
         std::env::set_var(crate::secret_store::ENV_OVERRIDE, "file");
 
-        *last_auth_fail_at().lock().unwrap() = None;
+        let cloud = FakeServer::start(Server::Cloud, |path| match path {
+            "APP/GetServerUTC" => json!({"UTC": 1_700_000_000}),
+            _ => json!({"ReturnCode": 10, "ReturnMessage": "no guests today"}),
+        })
+        .await;
+        let failed_ago = |secs| SystemTime::now() - Duration::from_secs(secs);
 
-        *last_auth_fail_at().lock().unwrap() = Some(SystemTime::now());
-
-        let res = get_credentials(false).await;
-        assert!(res.is_err());
-        let err = res.unwrap_err();
-        assert!(err.contains("Divoom cloud auth unavailable"));
-
-        let long_ago = SystemTime::now() - Duration::from_secs(130);
-        *last_auth_fail_at().lock().unwrap() = Some(long_ago);
-
-        let res = get_credentials(false).await;
-        let err = res.unwrap_err();
-        assert!(!err.contains("Divoom cloud auth unavailable"));
+        // Inside the cooldown nothing is asked.
+        *last_auth_fail_at().lock().unwrap() = Some(failed_ago(0));
+        let err = get_credentials(false).await.unwrap_err();
+        assert!(err.contains("Divoom cloud auth unavailable"), "{err}");
+        assert_eq!(cloud.take_requests(), [""; 0], "asked inside the cooldown");
+        // Past it, one guest sign-in, and its refusal is what the caller sees.
+        *last_auth_fail_at().lock().unwrap() = Some(failed_ago(AUTH_FAIL_COOLDOWN_SECS + 10));
+        let err = get_credentials(false).await.unwrap_err();
+        assert!(err.contains("RC=10"), "{err}");
+        let one_sign_in = ["APP/GetServerUTC", "User/NewGuest"];
+        assert_eq!(cloud.take_requests(), one_sign_in);
+        // That failure starts the next cooldown.
+        let err = get_credentials(false).await.unwrap_err();
+        assert!(err.contains("Divoom cloud auth unavailable"), "{err}");
+        assert_eq!(cloud.take_requests(), [""; 0], "asked again at once");
     }
 }

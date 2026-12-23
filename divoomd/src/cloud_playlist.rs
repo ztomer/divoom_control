@@ -13,9 +13,8 @@
 use serde_json::{json, Value};
 use std::time::Duration;
 
-use crate::cloud::{
-    get_credentials, load_virtual_device, DivoomCredentials, BASE_URL, TIMEOUT_SECS,
-};
+use crate::cloud::{get_credentials, load_virtual_device, DivoomCredentials, TIMEOUT_SECS};
+use crate::outside::{url, Server};
 
 // ── Playlist browse + push to device ────────────────────────────────────
 //
@@ -58,7 +57,7 @@ pub async fn get_my_playlists(limit: i64, page: i64) -> Result<Value, String> {
         body
     };
 
-    let url = format!("{BASE_URL}/Playlist/GetMyList");
+    let url = url(Server::Cloud, "Playlist/GetMyList");
     let mut req_body = make_request(&creds);
     let mut resp = client
         .post(&url)
@@ -141,7 +140,7 @@ pub async fn get_playlist_images(play_id: i64, limit: i64, page: i64) -> Result<
         body
     };
 
-    let url = format!("{BASE_URL}/Playlist/GetMyImageList");
+    let url = url(Server::Cloud, "Playlist/GetMyImageList");
     let mut req_body = make_request(&creds);
     let mut resp = client
         .post(&url)

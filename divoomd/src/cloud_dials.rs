@@ -14,7 +14,8 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 
-use super::cloud::{BASE_URL, TIMEOUT_SECS};
+use super::cloud::TIMEOUT_SECS;
+use super::outside::{url, Server};
 
 /// Fetch the clock-face store's category names (`Channel/GetDialType`).
 ///
@@ -28,7 +29,7 @@ pub async fn get_dial_types() -> Result<Value, String> {
         .build()
         .map_err(|e| e.to_string())?;
 
-    let url = format!("{BASE_URL}/Channel/GetDialType");
+    let url = url(Server::Cloud, "Channel/GetDialType");
     let resp = client
         .post(&url)
         .json(&json!({}))
@@ -66,7 +67,7 @@ pub async fn get_dial_list(dial_type: &str, page: i64) -> Result<Value, String> 
         .build()
         .map_err(|e| e.to_string())?;
 
-    let url = format!("{BASE_URL}/Channel/GetDialList");
+    let url = url(Server::Cloud, "Channel/GetDialList");
     let body = json!({ "DialType": dial_type, "Page": page });
     let resp = client
         .post(&url)
@@ -165,7 +166,7 @@ pub async fn store_clock_faces(limit: i64, page: i64) -> Result<Value, String> {
         let client = client.clone();
         async move {
             let data: Value = client
-                .post(format!("{BASE_URL}/Channel/{path}"))
+                .post(url(Server::Cloud, &format!("Channel/{path}")))
                 .json(&body)
                 .send()
                 .await

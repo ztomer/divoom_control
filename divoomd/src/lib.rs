@@ -113,6 +113,9 @@ pub mod notification_db;
 #[cfg(target_os = "macos")]
 pub mod notification_routing;
 pub mod now_playing;
+pub mod outside;
+#[cfg(test)]
+mod outside_tests;
 pub mod owner_alert;
 pub mod packets;
 #[cfg(test)]

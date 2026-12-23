@@ -203,7 +203,7 @@ async fn download(
     file_id: &str,
     file_name: &str,
 ) -> Result<Vec<u8>, String> {
-    let dl_url = format!("https://fin.divoom-gz.com/{file_id}");
+    let dl_url = crate::outside::url(crate::outside::Server::Files, file_id);
     let resp = match client.get(&dl_url).send().await {
         Ok(r) => r,
         Err(e) => {

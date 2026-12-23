@@ -75,7 +75,10 @@ pub async fn fetch_quote(client: &reqwest::Client, symbol: &str) -> Result<Quote
     if symbol.trim().is_empty() {
         return Err("stocks: empty symbol".to_string());
     }
-    let url = format!("https://query1.finance.yahoo.com/v8/finance/chart/{symbol}");
+    let url = crate::outside::url(
+        crate::outside::Server::Quotes,
+        &format!("v8/finance/chart/{symbol}"),
+    );
     let resp = client
         .get(&url)
         .timeout(Duration::from_secs(5))
