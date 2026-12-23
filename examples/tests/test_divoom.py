@@ -46,12 +46,35 @@ def mock_divoom_instance():
         yield divoom
 
 
+# The framings the probe asks with, as (use_ios_le_protocol, escapePayload).
+SPP = (False, True)
+IOS_LE = (True, False)
+
+
+def _answer_on_attempt(divoom, answered):
+    """Answer only the ``answered``-th framed request (never, for None).
+
+    Returns the list the framing of each request is written to."""
+    framings = []
+
+    async def reply(*_args, **_kwargs):
+        framings.append((divoom.use_ios_le_protocol, divoom.escapePayload))
+        return b"\x01\x00\x00\x00\x00\x02" if len(framings) == answered else None
+
+    divoom.mock_send_command_and_wait_for_response.side_effect = reply
+    return framings
+
+
 @pytest.mark.asyncio
 async def test_divoom_init(mock_divoom_instance):
     """Test Divoom initialization and sub-modules."""
     divoom = mock_divoom_instance
     assert divoom.mac == "AA:BB:CC:DD:EE:FF"
     assert divoom.device_name == "MockDevice"
+    assert isinstance(divoom.display, object)
+    assert isinstance(divoom.system, object)
+    assert isinstance(divoom.tool, object)
+    assert isinstance(divoom.game, object)
     assert isinstance(divoom.light, object)
     assert isinstance(divoom.animation, object)
     assert isinstance(divoom.drawing, object)
@@ -282,15 +305,16 @@ async def test_probe_write_characteristics_fallback_spp_success(mock_divoom_inst
     mock_cache_util.save_device_cache = MagicMock()
 
     write_chars = [MagicMock(uuid="char1_uuid")]
-    divoom.mock_send_command_and_wait_for_response.return_value = None
+    framings = _answer_on_attempt(divoom, 3)
     divoom.mock_send_command.return_value = True
 
     result = await divoom.probe_write_characteristics_and_try_channel_switch(
         write_chars, [], [], {}, "mock_cache_dir", "mock_device_id", [], mock_cache_util
     )
     assert result is None
-    assert divoom.mock_send_command.call_count >= 2
-    assert divoom.mock_send_command_and_wait_for_response.call_count >= 2
+    assert divoom.mock_send_command.call_count == 2
+    assert framings == [SPP, IOS_LE, SPP]
+    assert divoom.mock_send_command_and_wait_for_response.call_count == 3
 
 
 @pytest.mark.asyncio
@@ -302,15 +326,16 @@ async def test_probe_write_characteristics_fallback_ios_success(mock_divoom_inst
     mock_cache_util.save_device_cache = MagicMock()
 
     write_chars = [MagicMock(uuid="char1_uuid")]
-    divoom.mock_send_command_and_wait_for_response.side_effect = [None, None, b"\x01\x00\x00\x00\x00\x02"]
+    framings = _answer_on_attempt(divoom, 4)
     divoom.mock_send_command.return_value = True
 
     result = await divoom.probe_write_characteristics_and_try_channel_switch(
         write_chars, [], [], {}, "mock_cache_dir", "mock_device_id", [], mock_cache_util
     )
     assert result is None
-    assert divoom.mock_send_command.call_count >= 2
-    assert divoom.mock_send_command_and_wait_for_response.call_count >= 3
+    assert divoom.mock_send_command.call_count == 2
+    assert framings == [SPP, IOS_LE, SPP, IOS_LE]
+    assert divoom.mock_send_command_and_wait_for_response.call_count == 4
 
 
 @pytest.mark.asyncio
@@ -322,15 +347,16 @@ async def test_probe_write_characteristics_fallback_failure(mock_divoom_instance
     mock_cache_util.save_device_cache = MagicMock()
 
     write_chars = [MagicMock(uuid="char1_uuid")]
-    divoom.mock_send_command_and_wait_for_response.return_value = None
+    framings = _answer_on_attempt(divoom, None)
     divoom.mock_send_command.return_value = False
 
     result = await divoom.probe_write_characteristics_and_try_channel_switch(
         write_chars, [], [], {}, "mock_cache_dir", "mock_device_id", [], mock_cache_util
     )
     assert result is None
-    assert divoom.mock_send_command.call_count >= 2
-    assert divoom.mock_send_command_and_wait_for_response.call_count >= 3
+    assert divoom.mock_send_command.call_count == 2
+    assert framings == [SPP, IOS_LE, SPP, IOS_LE]
+    assert divoom.mock_send_command_and_wait_for_response.call_count == 4
 
 
 @pytest.mark.asyncio

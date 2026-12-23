@@ -11,7 +11,7 @@ The original ``TempWeatherCommand`` had two problems:
 This file now re-exports the modern ``Weather`` class and a
 ``TempWeatherCommand`` shim that forwards to it. New code should
 use ``Divoom.weather`` directly. The shim is preserved so
-``tests/test_temp_weather_functions.py`` and any external code
+the shim tests in ``examples/tests/test_weather.py`` and any external code
 that imported ``TempWeatherCommand`` continue to work.
 """
 

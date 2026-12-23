@@ -154,6 +154,28 @@ def test_temp_weather_command_shim_preserves_state() -> None:
     assert shim.weather == WeatherType.Snow
 
 
+@pytest.mark.asyncio
+async def test_temp_weather_command_shim_sends_through_weather() -> None:
+    """The shim's setters only store; ``update_temp_weather()`` sends, and
+    refuses what ``Weather.set()`` refuses."""
+    from divoom_legacy.system.temp_weather import TempWeatherCommand
+
+    divoom = MagicMock()
+    divoom.send_command = AsyncMock(return_value=True)
+    shim = TempWeatherCommand(divoom)
+    shim.temperature = -10
+    shim.weather = WeatherType.Rain
+    assert (shim.temperature, shim.weather) == (-10, WeatherType.Rain)
+    divoom.send_command.assert_not_called()
+
+    assert await shim.update_temp_weather() is True
+    divoom.send_command.assert_called_once_with(COMMANDS["set temp"], [0xF6, WeatherType.Rain])
+
+    shim.temperature = 129
+    with pytest.raises(ValueError):
+        await shim.update_temp_weather()
+
+
 # ── Divoom facade wiring ──────────────────────────────────────────────
 
 
