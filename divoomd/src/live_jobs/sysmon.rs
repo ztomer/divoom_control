@@ -15,14 +15,16 @@ use base64::Engine;
 use serde_json::{json, Value};
 use sysinfo::System;
 
-use super::render::{get_battery_percent, render_sysmon};
+use super::battery;
+use super::render::render_sysmon;
 
 /// One reading of the metrics the widget draws.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SysmonSample {
     pub cpu: u8,
     pub mem: u8,
-    pub battery: u8,
+    /// `None` when this Mac has no battery or it could not be read.
+    pub battery: Option<u8>,
 }
 
 /// Saturating `f32` → `u8` for sensor percentages: what `as` did
@@ -77,7 +79,7 @@ pub fn sample(sys: &System) -> SysmonSample {
             .checked_div(total_mem)
             .unwrap_or(0)
             .byte(),
-        battery: get_battery_percent().unwrap_or(100),
+        battery: battery::percent(),
     }
 }
 
@@ -167,10 +169,10 @@ mod tests {
         let s = SysmonSample {
             cpu: 42,
             mem: 71,
-            battery: 88,
+            battery: Some(88),
         };
         let expected = render_sysmon(s.cpu, s.mem, s.battery, 16);
-        let direct = render_sysmon(42, 71, 88, 16);
+        let direct = render_sysmon(42, 71, Some(88), 16);
         assert_eq!(expected, direct);
         assert_eq!(expected.len(), 16 * 16 * 3);
     }
@@ -200,9 +202,13 @@ mod tests {
     #[tokio::test]
     async fn cmd_reports_percentages_in_range() {
         let reply = cmd_sysmon(&json!({})).await;
-        for key in ["cpu", "mem", "battery"] {
+        for key in ["cpu", "mem"] {
             let v = reply[key].as_u64().expect(key);
             assert!(v <= 100, "{key} = {v} is not a percentage");
         }
+        // Null on a machine with no battery, and only then.
+        let battery_pct = reply["battery"].as_u64();
+        assert_eq!(battery_pct.is_none(), battery::percent().is_none());
+        assert!(battery_pct.is_none_or(|v| v <= 100), "{battery_pct:?}");
     }
 }

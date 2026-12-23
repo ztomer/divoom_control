@@ -1,6 +1,5 @@
-//! Pixel renderers for live-widget jobs: sysmon/stock frames, plus the macOS
-//! battery probe. Pure compute (no I/O beyond `pmset`). The bitmap font lives
-//! in `font.rs`.
+//! Pixel renderers for live-widget jobs: sysmon/stock frames. Pure compute, no
+//! I/O. The bitmap font lives in `font.rs`.
 
 pub use super::font::*;
 
@@ -17,7 +16,9 @@ fn scale_round_i32(k: u32, size: u32, b: u32) -> i32 {
 
 // --- Renderers ---
 
-pub(crate) fn render_sysmon(cpu: u8, mem: u8, battery: u8, size: u32) -> Vec<u8> {
+/// The three gauges, one under the other: CPU, memory, battery. A battery that
+/// was not read is two dashes in its slot -- any bar there would be a charge.
+pub(crate) fn render_sysmon(cpu: u8, mem: u8, battery: Option<u8>, size: u32) -> Vec<u8> {
     // Panel edges are 16/32/64: small and never negative. The drawing code
     // below works in `i32` (coordinates go negative when clipping), so the
     // edge crosses the boundary once, here.
@@ -33,30 +34,38 @@ pub(crate) fn render_sysmon(cpu: u8, mem: u8, battery: u8, size: u32) -> Vec<u8>
     let mem_color = (90, 170, 255);
     let bat_color = (255, 60, 60);
 
+    let fill = |buf: &mut [u8], x: i32, y: i32, w: i32, h: i32, color: (u8, u8, u8)| {
+        for yy in y.max(0)..(y + h).min(edge) {
+            for xx in x.max(0)..(x + w).min(edge) {
+                let idx = usize::try_from((yy * edge + xx) * 3).expect("clipped pixel offset");
+                buf[idx] = color.0;
+                buf[idx + 1] = color.1;
+                buf[idx + 2] = color.2;
+            }
+        }
+    };
     let draw_gauge =
         |buf: &mut [u8], x: i32, y: i32, w_max: i32, h: i32, val: u8, color: (u8, u8, u8)| {
             // Filled pixels for a 0..=100 value over a `w_max`-wide bar,
             // at least one so a zero reading still shows its slot.
             let w_fill = ((w_max * i32::from(val) + 50) / 100).clamp(1, w_max);
-            for yy in y..y + h {
-                if yy >= 0 && yy < edge {
-                    for xx in x..x + w_fill {
-                        if xx >= 0 && xx < edge {
-                            let idx = usize::try_from((yy * edge + xx) * 3)
-                                .expect("clipped pixel offset");
-                            buf[idx] = color.0;
-                            buf[idx + 1] = color.1;
-                            buf[idx + 2] = color.2;
-                        }
-                    }
-                }
-            }
+            fill(buf, x, y, w_fill, h, color);
         };
+    let draw_battery = |buf: &mut [u8], x: i32, y: i32, w_max: i32, h: i32| {
+        if let Some(val) = battery {
+            draw_gauge(buf, x, y, w_max, h, val, bat_color);
+            return;
+        }
+        let line = h / 3;
+        for dash in [x, x + h + line] {
+            fill(buf, dash, y + (h - line) / 2, h, line, bat_color);
+        }
+    };
 
     if size <= 16 {
         draw_gauge(&mut buf, 1, 1, 14, 3, cpu, cpu_color);
         draw_gauge(&mut buf, 1, 6, 14, 3, mem, mem_color);
-        draw_gauge(&mut buf, 1, 11, 14, 3, battery, bat_color);
+        draw_battery(&mut buf, 1, 11, 14, 3);
     } else {
         let y_cpu_bar = scale_round_i32(6, size, 32);
         let y_mem_bar = scale_round_i32(16, size, 32);
@@ -68,7 +77,7 @@ pub(crate) fn render_sysmon(cpu: u8, mem: u8, battery: u8, size: u32) -> Vec<u8>
         }
         draw_gauge(&mut buf, 2, y_cpu_bar, bar_w, bar_h, cpu, cpu_color);
         draw_gauge(&mut buf, 2, y_mem_bar, bar_w, bar_h, mem, mem_color);
-        draw_gauge(&mut buf, 2, y_bat_bar, bar_w, bar_h, battery, bat_color);
+        draw_battery(&mut buf, 2, y_bat_bar, bar_w, bar_h);
     }
 
     buf
@@ -221,32 +230,42 @@ pub(crate) fn render_stock(symbol: &str, price: f64, change: f64, size: u32) -> 
     buf
 }
 
-// --- macOS Battery stats ---
-
-pub(crate) fn get_battery_percent() -> Option<u8> {
-    let output = std::process::Command::new("pmset")
-        .args(["-g", "batt"])
-        .output()
-        .ok()?;
-    let text = String::from_utf8_lossy(&output.stdout);
-    for line in text.lines() {
-        if line.contains("InternalBattery") || line.contains("Drawing from") {
-            if let Some(idx) = line.find('%') {
-                let text_before = &line[..idx];
-                if let Some(start) = text_before.rfind(|c: char| !c.is_numeric()) {
-                    if let Ok(pct) = text_before[start + 1..].parse::<u8>() {
-                        return Some(pct);
-                    }
-                }
-            }
-        }
-    }
-    None
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The battery slot at 16x16, row by row: `#` where it is lit.
+    fn battery_slot(battery: Option<u8>) -> [String; 3] {
+        let rgb = render_sysmon(42, 71, battery, 16);
+        [11, 12, 13].map(|y| {
+            (0..16)
+                .map(|x| match rgb[(y * 16 + x) * 3] {
+                    255 => '#',
+                    _ => '.',
+                })
+                .collect()
+        })
+    }
+
+    #[test]
+    fn a_battery_that_was_not_read_is_two_dashes_and_never_a_bar() {
+        assert_eq!(
+            battery_slot(None),
+            ["................", ".###.###........", "................"]
+        );
+        assert_eq!(battery_slot(Some(100)), [".##############."; 3]);
+        assert_eq!(battery_slot(Some(0)), [".#.............."; 3]);
+        for size in [32, 64] {
+            let unread = render_sysmon(42, 71, None, size);
+            for pct in 0..=100 {
+                assert_ne!(
+                    unread,
+                    render_sysmon(42, 71, Some(pct), size),
+                    "{pct}% at {size}"
+                );
+            }
+        }
+    }
 
     /// The layout arithmetic must not fork.
     ///

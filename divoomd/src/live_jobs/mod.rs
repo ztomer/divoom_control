@@ -6,6 +6,15 @@ use std::time::Duration;
 
 use crate::daemon::{Daemon, DeviceTransport};
 
+#[cfg(target_os = "macos")]
+mod battery;
+/// Off macOS nothing reads a battery, and the widget says so.
+#[cfg(not(target_os = "macos"))]
+mod battery {
+    pub(crate) const fn percent() -> Option<u8> {
+        None
+    }
+}
 mod coordinator;
 pub mod font;
 #[cfg(test)]

@@ -58,7 +58,7 @@ document.addEventListener("DOMContentLoaded", () => {
                     const text = row.querySelector(".sysmon-bar-value");
                     const pct = value != null ? Math.max(0, Math.min(100, value)) : 0;
                     if (fill) fill.style.width = `${pct}%`;
-                    if (text) text.textContent = value != null ? `${pct}%` : "n/a";
+                    if (text) text.textContent = value != null ? `${pct}%` : "--";
                 }
                 setBar("cpu", s.cpu);
                 setBar("mem", s.mem);

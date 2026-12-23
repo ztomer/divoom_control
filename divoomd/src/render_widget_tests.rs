@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use base64::Engine;
 
 use crate::render_widget::{cmd_render_widget, Quote};
-use crate::wire::WireNarrow as _;
+use crate::wire::WireNarrow;
 
 fn frame_bytes(reply: &Value) -> Vec<u8> {
     base64::engine::general_purpose::STANDARD
@@ -132,7 +132,7 @@ async fn sysmon_through_render_widget_is_byte_identical_to_cmd_sysmon() {
         let expected = crate::live_jobs::render::render_sysmon(
             a["cpu"].as_u64().unwrap().byte(),
             a["mem"].as_u64().unwrap().byte(),
-            a["battery"].as_u64().unwrap().byte(),
+            a["battery"].as_u64().map(WireNarrow::byte),
             u32::try_from(size).expect("panel edge fits u32"),
         );
         assert_eq!(
@@ -148,7 +148,7 @@ async fn sysmon_through_render_widget_is_byte_identical_to_cmd_sysmon() {
     let b_expected = crate::live_jobs::render::render_sysmon(
         b["cpu"].as_u64().unwrap().byte(),
         b["mem"].as_u64().unwrap().byte(),
-        b["battery"].as_u64().unwrap().byte(),
+        b["battery"].as_u64().map(WireNarrow::byte),
         32,
     );
     assert_eq!(frame_bytes(&b), b_expected);
@@ -165,8 +165,8 @@ fn both_paths_call_one_renderer_on_fixed_input() {
     // fail this one.
     use crate::live_jobs::render::render_sysmon;
     for size in [8u32, 16, 32, 64] {
-        let one = render_sysmon(37, 61, 88, size);
-        let two = render_sysmon(37, 61, 88, size);
+        let one = render_sysmon(37, 61, Some(88), size);
+        let two = render_sysmon(37, 61, Some(88), size);
         assert_eq!(one, two);
         assert_eq!(one.len(), (size * size * 3) as usize);
     }

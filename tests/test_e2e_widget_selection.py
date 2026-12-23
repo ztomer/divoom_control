@@ -126,3 +126,26 @@ async def test_a_running_job_is_still_adopted():
             )
         finally:
             await browser.close()
+
+
+@pytest.mark.asyncio
+async def test_a_battery_the_daemon_could_not_read_is_dashes_and_not_a_charge():
+    """DV.SPAWNPMSET: an unread battery used to arrive as 100, a full bar."""
+    require_browser()
+    from playwright.async_api import async_playwright
+
+    async with async_playwright() as p:
+        browser, page = await _open(p)
+        try:
+            for battery, shown in (("33", "33%"), ("null", "--")):
+                await eval_js(
+                    page,
+                    "() => { window.__api.get_system_stats_preview = () => JSON.stringify({ok: true, size: 16,"
+                    f" stats: {{cpu: 11, mem: 22, battery: {battery}}}, preview: ''}});"
+                    " window.refreshSysmonPreview(); }",
+                )
+                await wait_js(page, f"() => document.getElementById('sysmon-bat').textContent === '{shown}'")
+            fill = "() => document.querySelector('[data-stat=\"bat\"] .sysmon-bar-fill').style.width"
+            assert await eval_js(page, fill) == "0%"
+        finally:
+            await browser.close()

@@ -728,6 +728,8 @@ dependencies = [
  "md-5",
  "minilzo-rs",
  "nowplaying",
+ "objc2-core-foundation",
+ "objc2-io-kit",
  "plist",
  "reqwest",
  "rmcp",

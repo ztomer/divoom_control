@@ -94,6 +94,11 @@ nowplaying = { path = "../nowplaying" }
 # rusqlite's bundled SQLite nor warns `cargo::unused_dependencies` (DV.LINTTIDY).
 rusqlite = { version = "0.41", features = ["bundled"] }
 plist = "1"
+# The battery gauge reads IOKit's power sources in process instead of starting
+# `pmset` for each frame (DV.SPAWNPMSET). Both are in the graph already through
+# `sysinfo`, at these versions.
+objc2-io-kit = { version = "0.3.2", default-features = false, features = ["std", "ps"] }
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFArray", "CFDictionary", "CFNumber", "CFString"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "test-util"] }
