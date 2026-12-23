@@ -40,6 +40,9 @@ pub use coordinator::LiveJobCoordinator;
 /// and says so elsewhere). The MCP tools enumerate these; the coordinator's
 /// test holds each to a match arm.
 pub const JOB_KINDS: &[&str] = &["sysmon", "stocks", "weather", "music"];
+pub(crate) mod interval;
+#[cfg(test)]
+mod interval_tests;
 use frame::{push_live_frame, LiveFrame};
 pub use health::{JobHealth, JobState};
 #[cfg(target_os = "macos")]
@@ -151,7 +154,13 @@ async fn get_device_transport(daemon: &Daemon, mac: &str) -> Option<Arc<DeviceTr
 
 // --- Live Widgets Loops ---
 
-async fn run_sysmon(daemon_weak: Weak<Daemon>, mac: String, params: Value, alive: Arc<AtomicBool>) {
+async fn run_sysmon(
+    daemon_weak: Weak<Daemon>,
+    mac: String,
+    params: Value,
+    normal_interval: Duration,
+    alive: Arc<AtomicBool>,
+) {
     const JOB_KIND: &str = "sysmon";
     let size = params
         .get("size")
@@ -166,7 +175,6 @@ async fn run_sysmon(daemon_weak: Weak<Daemon>, mac: String, params: Value, alive
     let health = daemon_weak
         .upgrade()
         .map(|d| health::JobHealth::new("sysmon", &mac, d.tx.clone()));
-    let normal_interval = Duration::from_secs(5);
 
     loop {
         let Some(daemon) = daemon_weak.upgrade() else {

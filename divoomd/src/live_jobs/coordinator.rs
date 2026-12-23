@@ -49,7 +49,7 @@ impl LiveJobCoordinator {
     /// `disconnect` forgot it while this call was starting the job (a job
     /// there would paint nothing and report success -- P5.8; `MatrixWall`
     /// is one such id, since a job runs on one panel's link); `bad_request`
-    /// when the kind is unknown; `unsupported` when a job needs a platform
+    /// when the kind is unknown or cannot honour the `interval_s` it was given; `unsupported` when a job needs a platform
     /// facility that is absent -- the music job needs macOS `MediaRemote` and
     /// says so rather than starting and rendering nothing.
     pub async fn start(
@@ -61,6 +61,9 @@ impl LiveJobCoordinator {
     ) -> Result<(), CodedError> {
         // Looked up before anything is spawned: a refusal leaves no task.
         let dev = self.fleet.known(&mac).await?;
+        if kind != "sysmon" && super::JOB_KINDS.contains(&kind.as_str()) {
+            super::interval::refuse_for(&kind, &params)?;
+        }
         let alive = Arc::new(AtomicBool::new(true));
         let daemon_weak = Arc::downgrade(&daemon);
         let mac_clone = mac.clone();
@@ -72,6 +75,7 @@ impl LiveJobCoordinator {
                 daemon_weak,
                 mac_clone,
                 params_clone,
+                super::interval::of_sysmon(&params)?,
                 alive_clone,
             )),
             "stocks" => tokio::spawn(super::run_stocks(

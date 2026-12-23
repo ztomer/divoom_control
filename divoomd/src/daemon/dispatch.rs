@@ -222,6 +222,10 @@ async fn live_job_start(daemon: &Daemon, req: Request) -> Value {
         None => return missing("live_job_start", "'kind'"),
     };
     let params = req.args.get("params").cloned().unwrap_or_else(|| json!({}));
+    let params = match crate::live_jobs::interval::into_params(&req.args, params) {
+        Ok(params) => params,
+        Err(e) => return e.reply(),
+    };
     match self_weak.upgrade() {
         Some(d) => match daemon.live_jobs.start(d, mac, kind, params).await {
             Ok(()) => json!({"success": true}),
