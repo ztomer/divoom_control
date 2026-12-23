@@ -142,15 +142,9 @@ document.addEventListener("DOMContentLoaded", () => {
         const w = window.ChannelSettings.compose("clock", { style: clockId });
         if (!w) return;
         btn.disabled = true;
-        window.pywebview.api.set_clock(w.mac, clockId, w.settings.color).then(res => {
-            btn.disabled = false;
-            if (window.DisplayWrite.report(res, { done: "Clock face applied", failed: "Failed to apply clock face" })) {
-                window.ChannelSettings.commit(w);
-            }
-        }).catch(() => {
-            btn.disabled = false;
-            window.showToast("Failed to apply clock face", "error");
-        });
+        window.ChannelSettings.send(w, window.pywebview.api.set_clock(w.mac, clockId, w.settings.color),
+            { done: "Clock face applied", failed: "Failed to apply clock face" })
+            .then(() => { btn.disabled = false; });
     };
     listEl.addEventListener("click", onApplyClick);
     if (storeEl) storeEl.addEventListener("click", onApplyClick);

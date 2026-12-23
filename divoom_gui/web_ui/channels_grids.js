@@ -28,9 +28,9 @@ document.addEventListener("DOMContentLoaded", () => {
     };
 
     // Every control below writes the SELECTED display's settings through
-    // ChannelSettings (channel_settings.js): compose at the gesture, commit to
-    // that display when the panel takes it, revert the controls when it does
-    // not. No control reads another control's DOM value or an app-wide global.
+    // ChannelSettings (channel_settings.js): compose at the gesture, then send,
+    // which records it on that display when the panel takes it and puts the
+    // controls back when it does not. No control reads another control's DOM value or an app-wide global.
     const CS = window.ChannelSettings;
     const api = () => window.pywebview && window.pywebview.api;
 
@@ -46,11 +46,8 @@ document.addEventListener("DOMContentLoaded", () => {
         const call = rich
             ? api().set_clock_rich(w.mac, x.style, x.twentyfour, x.humidity, x.weather, x.date, x.color)
             : api().set_clock(w.mac, x.style, x.color);
-        call.then(res => {
-            const done = rich ? "Clock + extra panels applied" : "Clock style applied";
-            // R50: the SPECIFIC face + color, on the display it was sent to.
-            if (window.DisplayWrite.report(res, { done, failed: "Failed to apply clock" })) CS.commit(w); else CS.revert(w);
-        });
+        // R50: the SPECIFIC face + color, on the display it was sent to.
+        CS.send(w, call, { done: rich ? "Clock + extra panels applied" : "Clock style applied", failed: "Failed to apply clock" });
     }
 
     // Re-apply when an extra is toggled, so the checkbox is not dead until the
@@ -139,10 +136,7 @@ document.addEventListener("DOMContentLoaded", () => {
     window.buildSelectorGrid("vj-effects-grid", VJ_EFFECTS, (v) => {
         const w = CS.compose("vj", { vj: v });
         if (!w || !api()?.set_vj_effect) return;
-        api().set_vj_effect(w.mac, v).then(res => {
-            if (window.DisplayWrite.report(res, { done: "VJ effect applied", failed: "Failed to apply VJ effect" })) CS.commit(w);
-            else CS.revert(w);
-        });
+        CS.send(w, api().set_vj_effect(w.mac, v), { done: "VJ effect applied", failed: "Failed to apply VJ effect" });
     }, -1, VJ_PREVIEWS);
 
     // ── 5. MUSIC EQ GRID ──
@@ -173,10 +167,7 @@ document.addEventListener("DOMContentLoaded", () => {
     window.buildSelectorGrid("eq-visualizer-grid", EQ_PATTERNS, (v) => {
         const w = CS.compose("visualizer", { eq: v });
         if (!w || !api()?.set_visualization) return;
-        api().set_visualization(w.mac, v).then(res => {
-            if (window.DisplayWrite.report(res, { done: "EQ pattern applied", failed: "Failed to apply EQ" })) CS.commit(w);
-            else CS.revert(w);
-        });
+        CS.send(w, api().set_visualization(w.mac, v), { done: "EQ pattern applied", failed: "Failed to apply EQ" });
     }, -1, EQ_PREVIEWS);
 
     // ── 6. AMBIENT COLOR TRIGGERS ──
@@ -248,16 +239,16 @@ document.addEventListener("DOMContentLoaded", () => {
         const w = CS.compose("ambient", patch);
         if (!w || !api()?.set_solid_light) return;
         const { color, mode } = w.settings;
-        api().set_solid_light(w.mac, color, brightnessOf(w.mac), mode).then(reply => {
-            const res = window.DisplayWrite.report(reply, { done: "Ambient mode applied", failed: "Failed to apply ambient" });
-            // R67: mark what the DEVICE is on, not what was clicked. The
-            // apply can fail (LAN cannot express modes 1-4 at all), and a
-            // tile that highlights on click regardless would report success
-            // the device never gave. A failure shows the display's last
-            // accepted mode again.
-            if (!res) { CS.revert(w); return; }
-            CS.commit(w);
-            if (CS.isShown(w)) { markActiveAmbientMode(mode); updateAmbientColorVisibility(mode); }
+        // R67: mark what the DEVICE is on, not what was clicked. The apply can
+        // fail (LAN cannot express modes 1-4 at all), and a tile that
+        // highlights on click regardless would report success the device never
+        // gave. A failure shows the display's last accepted mode again.
+        const said = { done: "Ambient mode applied", failed: "Failed to apply ambient" };
+        CS.send(w, api().set_solid_light(w.mac, color, brightnessOf(w.mac), mode), said).then(() => {
+            if (!CS.isShown(w)) return;
+            const taken = CS.of(w.display, "ambient").mode;
+            markActiveAmbientMode(taken);
+            updateAmbientColorVisibility(taken);
         });
     }
 

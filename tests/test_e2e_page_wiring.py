@@ -257,3 +257,103 @@ async def test_a_connect_with_no_backend_does_not_stay_on_connecting():
         await wait_toast(page, "Backend not ready", kind="error")
         dot = await eval_js(page, "() => document.getElementById('global-status-dot').getAttribute('aria-label')")
         assert dot.startswith("Connection status: disconnected"), dot
+
+
+# A bridge whose channel writes answer when the test says so: `__held` keeps each
+# write's reply, in the order they were sent.
+_HELD = """(() => { window.__held = [];
+  const held = () => new Promise((ok, no) => window.__held.push({ok, no}));
+  return {set_scoreboard: held, set_clock: held, set_solid_light: held, switch_channel: held}; })()"""
+_ANSWER = """async ([n, how]) => { const h = window.__held[n];
+    if (how === 'throws') h.no(new Error('bridge gone'));
+    else h.ok(how === 'taken' ? {success: true} : {success: false, error: 'refused'});
+    await new Promise(r => setTimeout(r)); }"""
+_ENTER = """([id, v, ev]) => { const el = document.getElementById(id);
+    el.value = v; el.dispatchEvent(new Event(ev, {bubbles: true})); }"""
+_KEPT = "(ch) => window.ChannelSettings.of(window.DisplayPreviewRegistry.getActive(), ch)"
+_SCORES = "() => ['red', 'blue'].map(c => document.getElementById(`scoreboard-${c}`).value).join()"
+
+
+@pytest.mark.asyncio
+async def test_two_scores_typed_before_the_panel_answers_are_both_kept():
+    async with open_page(_HELD) as page:
+
+        async def score(red, blue):
+            """Type both with no answer in between; returns the two writes."""
+            await forget_calls(page)
+            await eval_js(page, "() => { window.__held.length = 0; }")
+            await eval_js(page, _ENTER, ["scoreboard-red", red, "change"])
+            await eval_js(page, _ENTER, ["scoreboard-blue", blue, "change"])
+            return [c[3:] for c in await wait_calls(page, "set_scoreboard", 2)]
+
+        async def answer(n, how):
+            await eval_js(page, _ANSWER, [n, how])
+
+        assert await score(12, 34) == [[12, 0], [12, 34]], "the last write carries both"
+        await answer(0, "taken")
+        assert await eval_js(page, _SCORES) == "12,34", "the first answer does not undo the second score"
+        await answer(1, "taken")
+        assert await eval_js(page, _KEPT, "scoreboard") == {"red": 12, "blue": 34}
+
+        # The answers cross: the older one is not the panel's state any more.
+        await score(1, 2)
+        await answer(1, "taken")
+        await answer(0, "taken")
+        assert await eval_js(page, _KEPT, "scoreboard") == {"red": 1, "blue": 2}
+
+        # The first is refused, the second carried its score and is taken.
+        await score(5, 6)
+        await answer(0, "refused")
+        assert await eval_js(page, _SCORES) == "5,6", "a later write still carries the refused score"
+        await answer(1, "taken")
+        assert await eval_js(page, _KEPT, "scoreboard") == {"red": 5, "blue": 6}
+
+        # Both fail, one by an answer and one by the bridge: back to what the panel has.
+        await score(7, 8)
+        await answer(1, "refused")
+        await answer(0, "throws")
+        await wait_toast(page, "Failed to set scoreboard: bridge gone", kind="error")
+        assert await eval_js(page, _SCORES) == "5,6", "a refused write puts the controls back"
+        assert await eval_js(page, _KEPT, "scoreboard") == {"red": 5, "blue": 6}
+        assert (await score(9, 6))[0] == [9, 6], "a failed write is not carried by the next one"
+
+
+@pytest.mark.asyncio
+async def test_a_quick_second_pick_keeps_the_first_on_every_channel():
+    pick = "([grid, v]) => document.querySelector(`#${grid} [data-value='${v}']`).click()"
+    async with open_page(_HELD) as page:
+        await eval_js(page, pick, ["clock-faces-grid", 2])
+        await eval_js(page, _ENTER, ["clock-color-input", "#ff0000", "input"])
+        clock = (await wait_calls(page, "set_clock", 2))[-1]
+        assert clock[2:] == [2, "#ff0000"], f"the colour is sent with the face just picked: {clock}"
+
+        await eval_js(page, "() => { window.__held.length = 0; }")
+        await eval_js(page, _ENTER, ["ambient-color-input", "#00ff00", "change"])
+        await eval_js(page, pick, ["ambient-mode-grid", 2])
+        light = (await wait_calls(page, "set_solid_light", 2))[-1]
+        assert (light[2], light[4]) == ("#00ff00", 2), f"the mode is sent with the colour just picked: {light}"
+
+
+@pytest.mark.asyncio
+async def test_an_ambient_tile_is_lit_when_the_panel_takes_the_mode_not_at_the_click():
+    """A panel over the LAN cannot show modes 1 to 4 and refuses them."""
+    lit = "() => [...document.querySelectorAll('.ambient-mode-active')].map(el => el.dataset.value).join()"
+    async with open_page(_HELD) as page:
+        for n, how, after in ((0, "refused", "0"), (1, "taken", "2")):
+            await eval_js(page, "() => document.querySelector(`#ambient-mode-grid [data-value='2']`).click()")
+            await wait_calls(page, "set_solid_light", n + 1)
+            assert await eval_js(page, lit) == "0", "the click itself lights nothing"
+            await eval_js(page, _ANSWER, [n, how])
+            assert await eval_js(page, lit) == after, how
+
+
+@pytest.mark.asyncio
+async def test_a_late_answer_to_a_tab_press_does_not_put_an_old_score_back():
+    async with open_page(_HELD) as page:
+        await page.click(".tab-btn[data-channel='scoreboard']")
+        await wait_calls(page, "switch_channel", 1)
+        await eval_js(page, _ENTER, ["scoreboard-red", 12, "change"])
+        await wait_calls(page, "set_scoreboard", 1)
+        await eval_js(page, _ANSWER, [1, "taken"])
+        await eval_js(page, _ANSWER, [0, "taken"])
+        assert await eval_js(page, _KEPT, "scoreboard") == {"red": 12, "blue": 0}

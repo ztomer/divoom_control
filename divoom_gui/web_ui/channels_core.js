@@ -47,13 +47,8 @@ document.addEventListener("DOMContentLoaded", () => {
             if (["ambient", "text", "sessions"].includes(ch)) return;
             const w = window.ChannelSettings.compose(ch);
             if (!w || !window.pywebview?.api?.switch_channel) return;
-            window.pywebview.api.switch_channel(w.mac, ch).then(res => {
-                if (window.DisplayWrite.report(res, { done: "Switched channel", failed: "Failed to switch channel" })) {
-                    window.ChannelSettings.commit(w);
-                } else {
-                    window.ChannelSettings.revert(w);
-                }
-            });
+            window.ChannelSettings.send(w, window.pywebview.api.switch_channel(w.mac, ch),
+                { done: "Switched channel", failed: "Failed to switch channel" });
         });
     });
 
@@ -76,11 +71,9 @@ document.addEventListener("DOMContentLoaded", () => {
             const speed = parseInt(document.getElementById("text-speed-input")?.value) || 50;
             const effect = parseInt(document.getElementById("text-effect-select")?.value);
             if (window.pywebview?.api?.push_text) {
-                window.pywebview.api.push_text(w.mac, text, color, 1, speed, isNaN(effect) ? 1 : effect).then(res => {
-                    if (window.DisplayWrite.report(res, { done: "Text pushed to device", failed: "Failed to push text" })) {
-                        window.ChannelSettings.commit(w);
-                    }
-                });
+                window.ChannelSettings.send(w,
+                    window.pywebview.api.push_text(w.mac, text, color, 1, speed, isNaN(effect) ? 1 : effect),
+                    { done: "Text pushed to device", failed: "Failed to push text" });
             }
         });
     }
@@ -131,10 +124,8 @@ document.addEventListener("DOMContentLoaded", () => {
         const w = window.ChannelSettings.compose("scoreboard", patch);
         if (!w || !window.pywebview?.api?.set_scoreboard) return;
         const { red, blue } = w.settings;
-        window.pywebview.api.set_scoreboard(w.mac, 1, red, blue).then(res => {
-            const ok = window.DisplayWrite.report(res, { done: `Score: ${red}–${blue}`, failed: "Failed to set scoreboard" });
-            if (ok) window.ChannelSettings.commit(w); else window.ChannelSettings.revert(w);
-        });
+        window.ChannelSettings.send(w, window.pywebview.api.set_scoreboard(w.mac, 1, red, blue),
+            { done: `Score: ${red}–${blue}`, failed: "Failed to set scoreboard" });
     }
     const score = (input) => parseInt(input?.value) || 0;
     if (scoreboardRedInput) scoreboardRedInput.addEventListener("change", () => pushScoreboard({ red: score(scoreboardRedInput) }));

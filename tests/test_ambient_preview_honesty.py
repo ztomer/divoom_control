@@ -39,23 +39,3 @@ def test_ambient_previews_do_not_fabricate_device_colours():
         "modes 1-4 should each use the honest device-effect tile "
         "(the helper is DEFINED above this block, so only its four uses are here)"
     )
-
-
-def test_active_ambient_mode_reflects_the_device_not_the_click():
-    """A tile must highlight only when the device ACCEPTED the mode.
-
-    LAN cannot express modes 1-4 at all, so highlighting on click would report a
-    success the device never gave.
-    """
-    js = (WEB_UI / "channels_grids.js").read_text(encoding="utf-8")
-
-    # P5.2: the apply resolves its panel at the click (ChannelSettings) and
-    # marks a mode only after the panel took it; a refusal repaints the
-    # display's last ACCEPTED mode instead.
-    apply = js[js.index("function applyAmbient(") : js.index("function updateAmbientColorVisibility(")]
-    refused = apply.index("if (!res) { CS.revert(w); return; }")
-    assert apply.index("markActiveAmbientMode(mode)") > refused, (
-        "the active marker must be driven by the apply RESULT, not the click"
-    )
-    grid = js[js.index('buildSelectorGrid("ambient-mode-grid"') :]
-    assert "markActiveAmbientMode" not in grid[: grid.index(";")], "the click itself must not mark a mode"

@@ -13,8 +13,11 @@
  *     through DisplayPreviewRegistry.getActive(), and returns its mac and that
  *     display's settings for the channel with the patch applied -- the mac is
  *     the first argument of every bridge write (P5.6);
- *   commit(w) records them as THAT display's state once the panel took them;
- *   revert(w) puts the controls back to the display's state when it did not.
+ *   send(w, reply, said) says what the write did and settles it: taken, it is
+ *     THAT display's state; refused, the controls go back to what it has.
+ *
+ * A write is composed on the one before it even when that one has no answer
+ * yet: two scores typed quickly are both in the second write (DV.SCOREFAST).
  *
  * Settings are kept per channel, so a display showing Ambient still has its
  * own clock colour, and a channel switch never carries one channel's colour
@@ -43,6 +46,40 @@
         } catch (_) { return {}; }
     }
 
+    // The writes each display has not answered, oldest first. Each carries every
+    // key of its channel, so the last one is what the controls show.
+    const unanswered = new WeakMap();
+    const waiting = (display) => unanswered.get(display) || [];
+
+    // The panel took it: it is that display's state now, wherever the
+    // selection has moved since. A write that changed no setting (a tab press)
+    // records the channel with what the display has by now.
+    function commit(w) {
+        const settings = w.patched ? w.settings : window.ChannelSettings.of(w.display, w.channel);
+        if (window.setDeviceActivity) window.setDeviceActivity(w.mac, w.channel, settings);
+    }
+
+    // It did not: the controls show what the display has, if it is still
+    // the one shown. The values only -- the tab stays where the user is.
+    function revert(w) {
+        if (window.ChannelSettings.selected() === w.display && typeof window.paintChannelControls === "function") {
+            window.paintChannelControls(w.mac);
+        }
+    }
+
+    function settle(w, taken) {
+        if (w.patched) {
+            const all = waiting(w.display);
+            // A later write to this channel was taken: the panel is on that one.
+            if (!all.includes(w)) return;
+            const done = taken ? all.filter(o => o.channel === w.channel && o.nr <= w.nr) : [w];
+            unanswered.set(w.display, all.filter(o => !done.includes(o)));
+        }
+        if (taken) commit(w); else revert(w);
+    }
+
+    let sent = 0;
+
     window.ChannelSettings = {
         DEFAULTS,
 
@@ -52,10 +89,18 @@
             return (s && typeof s === "object") ? s : {};
         },
 
-        // `display`'s settings for one channel, defaults filled in.
+        // `display`'s settings for one channel, defaults filled in: what the
+        // panel took, never a write it has not answered.
         of(display, channel) {
             const own = (display && display.settings && display.settings[channel]) || {};
             return Object.assign({}, DEFAULTS[channel] || {}, own);
+        },
+
+        // What the controls show for one channel: the last write still
+        // unanswered, else what the panel has.
+        shown(display, channel) {
+            const last = waiting(display).filter(w => w.channel === channel).at(-1);
+            return last ? Object.assign({}, last.settings) : this.of(display, channel);
         },
 
         // Fold what a display now shows into its settings -- only the keys the
@@ -95,7 +140,7 @@
                 return null;
             }
             if (!window.requireDevice()) {
-                this.revert({ display, mac: display.mac });
+                revert({ display, mac: display.mac });
                 return null;
             }
             return { display, mac: display.mac };
@@ -117,26 +162,28 @@
             return t.mac;
         },
 
-        // A channel write for the selected display: target() plus that
-        // display's settings for the channel with the patch applied.
+        // A channel write for the selected display: target() plus what its
+        // controls show for the channel, with the patch applied.
         compose(channel, patch) {
             const t = this.target();
             if (!t) return null;
-            return { display: t.display, mac: t.mac, channel, settings: Object.assign(this.of(t.display, channel), patch || {}) };
+            return { display: t.display, mac: t.mac, channel, patched: !!patch,
+                     settings: Object.assign(this.shown(t.display, channel), patch || {}) };
         },
 
-        // The panel took it: it is that display's state now, wherever the
-        // selection has moved since.
-        commit(w, extra) {
-            if (w && window.setDeviceActivity) window.setDeviceActivity(w.mac, w.channel, Object.assign({}, w.settings, extra || {}));
-        },
-
-        // It did not: the controls show what the display has, if it is still
-        // the one shown. The values only -- the tab stays where the user is.
-        revert(w) {
-            if (w && this.selected() === w.display && typeof window.paintChannelControls === "function") {
-                window.paintChannelControls(w.mac);
-            }
+        // `w` is on its way and `reply` is the bridge's promise. `said` is what
+        // DisplayWrite.report toasts. Resolves to whether the panel took it; a
+        // bridge that throws is a write that failed.
+        send(w, reply, said) {
+            w.nr = ++sent;
+            if (w.patched) unanswered.set(w.display, [...waiting(w.display), w]);
+            return Promise.resolve(reply)
+                .catch(e => ({ success: false, error: (e && e.message) || String(e) }))
+                .then(res => {
+                    const taken = window.DisplayWrite.report(res, said);
+                    settle(w, taken);
+                    return taken;
+                });
         },
 
         isShown(w) { return !!w && this.selected() === w.display; },

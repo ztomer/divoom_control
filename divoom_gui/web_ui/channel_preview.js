@@ -135,13 +135,14 @@ window.syncChannelControlsToDisplay = function(mac, opts) {
     window.paintChannelControls(mac);
 };
 
-// Every channel control's value, from `mac`'s settings -- not the tab: a
+// Every channel control's value: `mac`'s last write, else its settings (only
+// the ambient tile waits for the panel, R67) -- not the tab: a
 // write the panel refused puts the values back without moving the user off
 // the panel they are looking at.
 window.paintChannelControls = function(mac) {
     if (!mac || !window.DisplayPreviewRegistry) return;
     const disp = window.DisplayPreviewRegistry.get(mac);
-    const of = (channel) => window.ChannelSettings.of(disp, channel);
+    const of = (channel) => window.ChannelSettings.shown(disp, channel);
     const markGrid = (gridId, value) => document.querySelectorAll(`#${gridId} .selector-cell`).forEach(el => {
         el.classList.toggle("active", value != null && Number(el.getAttribute("data-value")) === Number(value));
     });
@@ -158,12 +159,13 @@ window.paintChannelControls = function(mac) {
     setChecked("clock-rich-24h", clock.twentyfour);
 
     const ambient = of("ambient");
-    if (typeof window.markActiveAmbientMode === "function") window.markActiveAmbientMode(ambient.mode);
+    const lit = window.ChannelSettings.of(disp, "ambient").mode;
+    if (typeof window.markActiveAmbientMode === "function") window.markActiveAmbientMode(lit);
     setValue("ambient-color-input", ambient.color);
     document.querySelectorAll(".ambient-swatch").forEach(sw =>
         sw.classList.toggle("active", (sw.getAttribute("data-color") || "").toLowerCase() === String(ambient.color).toLowerCase()));
     if (typeof window.updateAmbientPreviewsColor === "function") window.updateAmbientPreviewsColor(ambient.color);
-    if (typeof window.updateAmbientColorVisibility === "function") window.updateAmbientColorVisibility(ambient.mode);
+    if (typeof window.updateAmbientColorVisibility === "function") window.updateAmbientColorVisibility(lit);
 
     markGrid("vj-effects-grid", of("vj").vj);
     markGrid("eq-visualizer-grid", of("visualizer").eq);
