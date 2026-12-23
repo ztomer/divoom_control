@@ -171,8 +171,32 @@ class ToolsApi(ApiBase):
 
     # ── Device settings ──────────────────────────────────────────────
 
+    def _read(self, mac: str, ask, what: str):
+        """What the panel answered, or None: no panel, no answer, no such read.
+
+        None is the whole contract with the pane, which says "not read" for it.
+        A default here would be shown as the panel's own setting.
+        """
+        try:
+            target = self._panel(mac)
+            return None if target is None else self._run_async(ask(target))
+        except Exception as e:
+            logger.warning(f"Reading the {what} of {mac} failed: {e}")
+            return None
+
+    def _read_switch(self, mac: str, ask, what: str) -> bool | None:
+        return {0: False, 1: True}.get(self._read(mac, ask, what))
+
+    def get_hour_type(self, mac: str) -> bool | None:
+        """True for a 24-hour clock."""
+        return self._read_switch(mac, lambda d: d.system.get_hour_type(), "hour type")
+
     def set_hour_type(self, mac: str, is_24h) -> bool:
         return self._tool_call(mac, lambda d: d.system.set_hour_type(1 if self._as_bool(is_24h) else 0), "hour type")
+
+    def get_temp_unit(self, mac: str) -> bool | None:
+        """True for Fahrenheit."""
+        return self._read_switch(mac, lambda d: d.device.get_temp_type(), "temp unit")
 
     def set_temp_unit(self, mac: str, fahrenheit) -> bool:
         return self._tool_call(
@@ -213,15 +237,11 @@ class ToolsApi(ApiBase):
         return self._tool_call(mac, lambda d: d.device.set_device_name(str(name)), "device name")
 
     def get_device_name(self, mac: str) -> str | None:
-        logger.info(f"GUI Action: Getting the name of {mac}...")
-        try:
-            target = self._panel(mac)
-            if target is None:
-                return None
-            return self._run_async(target.device.get_device_name())
-        except Exception as e:
-            logger.error(f"Device name get failed: {e}")
-            return None
+        return self._read(mac, lambda d: d.device.get_device_name(), "device name")
+
+    def get_auto_power_off(self, mac: str) -> int | None:
+        """Minutes, 0 for off."""
+        return self._read(mac, lambda d: d.device.get_auto_power_off(), "auto power off")
 
     def set_auto_power_off(self, mac: str, minutes: int) -> bool:
         # R72 P1.3: `device.` and not `system.` -- the daemon accepts
@@ -229,6 +249,9 @@ class ToolsApi(ApiBase):
         # set_low_power below, and a path it does not accept falls through to a
         # generic "unknown method" that says nothing about the typo.
         return self._tool_call(mac, lambda d: d.device.set_auto_power_off(int(minutes)), "auto power off")
+
+    def get_low_power(self, mac: str) -> bool | None:
+        return self._read_switch(mac, lambda d: d.device.get_low_power(), "low power")
 
     def set_low_power(self, mac: str, on) -> bool:
         return self._tool_call(mac, lambda d: d.device.set_low_power(1 if self._as_bool(on) else 0), "low power")

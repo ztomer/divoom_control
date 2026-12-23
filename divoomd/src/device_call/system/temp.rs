@@ -7,7 +7,7 @@ use crate::device_call::CallCtx;
 use crate::wire::WireNarrow as _;
 use serde_json::{json, Value};
 
-use crate::device_call::read::read_reply;
+use crate::device_call::read::{read_reply, read_switch};
 
 pub(super) async fn get_device_temp(ctx: CallCtx<'_>) -> Value {
     let dev = ctx.dev;
@@ -227,4 +227,9 @@ pub(super) async fn set_temp_type(ctx: CallCtx<'_>) -> Value {
         Ok(()) => json!({"success": true, "result": true}),
         Err(e) => link_gone("set_temp_type", &e),
     }
+}
+
+/// 0x2B with [`super::ASK`] asks for the unit: 0 is Celsius, 1 is Fahrenheit.
+pub(super) async fn get_temp_type(ctx: CallCtx<'_>) -> Value {
+    read_switch(ctx.dev, "get_temp_type", 0x2b, &[super::ASK], ctx.timeout).await
 }

@@ -373,6 +373,24 @@ body.theme-light .arranger-node-image {
     justify-content: center;
     text-align: center;
 }
+/* What a row's control cannot show: that its value was not read, or where it
+   came from. The row is as tall with the words as without them. */
+.ds-row { min-height: 34px; }
+.ds-note {
+    display: block;
+    font-size: 11px;
+    font-weight: 400;
+    color: var(--text-muted);
+}
+/* The lit choice is bold as well as tinted, so it reads without colour. */
+.ds-row .tab-btn.active { font-weight: 700; }
+/* An unread switch is neither on nor off: a dash in the middle of its track. */
+.switch input:indeterminate + .slider-round:before {
+    transform: translateX(11px);
+    height: 4px;
+    bottom: 8px;
+    border-radius: 2px;
+}
 
 /* ── P3.1b: weather city override ────────────────────────────────────────────
    The location line in the Weather card IS the control — clicking it opens the

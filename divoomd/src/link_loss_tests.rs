@@ -37,6 +37,8 @@ const READ_METHODS: &[&str] = &[
     "get_light_mode",
     "get_volume",
     "get_low_power_switch",
+    "get_hour_type",
+    "get_temp_type",
     "get_auto_power_off",
     "get_alarm_time",
     "get_memorial_time",
@@ -114,7 +116,7 @@ async fn a_read_that_gets_no_answer_fails_instead_of_answering_null() {
 }
 
 /// The CLASS: every read the daemon answers fails the same way when the panel
-/// answers nothing. One read is a bug; twenty-four reads that all launder
+/// answers nothing. One read is a bug; two dozen reads that all launder
 /// the same failure into a null are a class, and the class is what this pins.
 #[tokio::test]
 async fn every_read_that_gets_no_answer_fails_rather_than_answering_null() {

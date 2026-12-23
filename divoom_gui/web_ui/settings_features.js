@@ -158,40 +158,8 @@ document.addEventListener("DOMContentLoaded", () => {
     function api() { return window.pywebview && window.pywebview.api; }
     function toast(r, ok, fail) { window.showToast(r ? ok : (fail || "Failed"), r ? "success" : "error", " BLE"); }
 
-    const wireToggle = (id, fn) => {
-        const el = document.getElementById(id);
-        if (el) el.addEventListener("change", () => {
-            const mac = panel();
-            if (mac) api()?.[fn]?.(mac, el.checked).then(r => toast(r, "Saved"));
-        });
-    };
-    wireToggle("screen-mirror-toggle", "set_screen_mirror");
-
-    // R40 §8: clock/temp/power are now segmented pills (.tabs-row with
-    // data-api on the container + data-val 0/1 on the buttons). Each maps to
-    // the same boolean API the old toggles called.
-    document.addEventListener("click", (e) => {
-        const btn = e.target.closest("#hour24-seg .tab-btn, #tempf-seg .tab-btn, #lowpower-seg .tab-btn");
-        if (!btn) return;
-        const seg = btn.parentElement;
-        seg.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
-        btn.classList.add("active");
-        const fn = seg.getAttribute("data-api");
-        const on = btn.getAttribute("data-val") === "1";
-        const mac = fn ? panel() : null;
-        if (mac) api()?.[fn]?.(mac, on).then(r => toast(r, "Saved"));
-    });
-
-    // Display orientation (0-3 = 0/90/180/270°) via tab selector.
-    document.addEventListener("click", (e) => {
-        const dirBtn = e.target.closest("#screen-dir-tabs .tab-btn");
-        if (!dirBtn) return;
-        document.querySelectorAll("#screen-dir-tabs .tab-btn").forEach(b => b.classList.remove("active"));
-        dirBtn.classList.add("active");
-        const mac = panel();
-        if (mac) api()?.set_screen_dir?.(mac, parseInt(dirBtn.getAttribute("data-dir")) || 0)
-            .then(r => toast(r, "Orientation set"));
-    });
+    // The value rows of Device Settings (clock, temperature, power, auto
+    // power-off, orientation, mirror) live in device_setting_values.js.
 
     document.addEventListener("click", (e) => {
         if (e.target.closest("#sync-time-btn")) {
@@ -209,10 +177,6 @@ document.addEventListener("DOMContentLoaded", () => {
                     if (r) renamed(mac, name);
                 });
             }
-        } else if (e.target.closest("#auto-off-save")) {
-            const m = parseInt(document.getElementById("auto-off-min")?.value) || 0;
-            const mac = panel();
-            if (mac) api()?.set_auto_power_off?.(mac, m).then(r => toast(r, m ? `Auto-off ${m}min` : "Auto-off disabled"));
         } else if (e.target.closest("#memorial-save")) {
             const mac = panel();
             if (!mac) return;
@@ -231,7 +195,10 @@ document.addEventListener("DOMContentLoaded", () => {
             if (!window.confirm("Factory-reset this device? This wipes its stored config and cannot be undone.")) return;
             const token = window.prompt('This is irreversible. Type RESET (all caps) to confirm:');
             if (token !== "RESET") { window.showToast("Factory reset cancelled", "error"); return; }
-            api()?.factory_reset?.(mac, "RESET").then(r => toast(r, "Device factory-reset"));
+            api()?.factory_reset?.(mac, "RESET").then(r => {
+                toast(r, "Device factory-reset");
+                if (r) window.DeviceSettingValues.forget(mac);
+            });
         } else if (e.target.closest("#notif-send")) {
             const mac = panel();
             if (!mac) return;
@@ -292,7 +259,7 @@ document.addEventListener("DOMContentLoaded", () => {
     // The Device Settings pane renders from the one selected-device state
     // (CLS.DEVICESETTINGSSTATE) each time it is shown and each time the
     // selection moves while it is: the fleet's name at once, then the name
-    // the panel itself reports. It loaded only when SETTINGS opened (the
+    // and the values the panel itself reports. It loaded only when SETTINGS opened (the
     // input moved to Device Settings in R40) and never on a selection change,
     // so it showed whichever panel was read last (DV.DEVNAMEMISMATCH).
     function renderDeviceSettings() {
@@ -303,6 +270,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (inp) inp.value = (sel && sel.mac !== "MatrixWall") ? sel.name : "";
         pane.dataset.mac = sel ? sel.mac : "";
         window.loadDeviceName();
+        window.DeviceSettingValues.show(sel && sel.mac !== "MatrixWall" ? sel.mac : null);
     }
     window.addEventListener("tab-changed", (e) => {
         if (e.detail && e.detail.tab === "device-settings") renderDeviceSettings();

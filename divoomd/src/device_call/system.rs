@@ -9,7 +9,11 @@ use crate::protocol::{
 use crate::wire::WireNarrow as _;
 use serde_json::{json, Value};
 
-use super::read::read_reply;
+use super::read::{read_reply, read_switch};
+
+/// The argument that makes 0x2B and 0x2C ask instead of set
+/// (`docs/divoom_docs/system_settings.md`). Every other byte is written.
+const ASK: u8 = 0xff;
 
 /// # Panics
 ///
@@ -18,6 +22,7 @@ use super::read::read_reply;
 pub async fn handle(method: &str, ctx: CallCtx<'_>) -> Value {
     match method {
         "time.set_hour_type" | "set_hour_type" | "system.set_hour_type" => set_hour_type(ctx).await,
+        "time.get_hour_type" | "get_hour_type" | "system.get_hour_type" => get_hour_type(ctx).await,
         // Sync the device clock. Ported from divoom_lib/system/date_time.py
         // (DateTimeCommand): command 0x18, payload
         //   [year%100, year//100, month, day, hour, minute, second, 0x00].
@@ -70,6 +75,9 @@ pub async fn handle(method: &str, ctx: CallCtx<'_>) -> Value {
         "system.set_temp_type" | "set_temp_type" | "device.set_temp_type" => {
             temp::set_temp_type(ctx).await
         }
+        "system.get_temp_type" | "get_temp_type" | "device.get_temp_type" => {
+            temp::get_temp_type(ctx).await
+        }
         _ => {
             // `sound.*` lives in its own module; anything it does not
             // claim falls through to the one unimplemented answer.
@@ -98,6 +106,11 @@ async fn set_hour_type(ctx: CallCtx<'_>) -> Value {
         Ok(()) => json!({"success": true, "result": true}),
         Err(e) => link_gone("set_hour_type", &e),
     }
+}
+
+/// 0x2C with [`ASK`] asks for the hour format: 0 is 12-hour, 1 is 24-hour.
+async fn get_hour_type(ctx: CallCtx<'_>) -> Value {
+    read_switch(ctx.dev, "get_hour_type", 0x2c, &[ASK], ctx.timeout).await
 }
 
 async fn set_date_time(ctx: CallCtx<'_>) -> Value {

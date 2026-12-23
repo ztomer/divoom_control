@@ -149,6 +149,8 @@ mod screen_channel_tests;
 pub mod screen_previews;
 pub mod secret_store;
 pub mod settings_devices;
+#[cfg(test)]
+mod settings_read_tests;
 pub mod socket_bind;
 pub mod socket_owner;
 pub mod socket_path;

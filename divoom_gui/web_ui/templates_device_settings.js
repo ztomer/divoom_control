@@ -4,8 +4,9 @@
    power mode, auto power-off, orientation, mirror, update time — then the
    Danger zone at the very bottom of the same pane. The clock/temp/power
    controls are segmented pills (each maps to the same boolean API as the old
-   toggles); all element IDs are preserved so settings_features.js wiring is
-   unchanged except the new pills. */
+   toggles). No value is written here: every row starts unread, and
+   device_setting_values.js shows what the panel reports (or that it did not)
+   in the row's .ds-note. */
 window.DivoomTemplates = window.DivoomTemplates || {};
 window.DivoomTemplates.deviceSettings = `
         <div class="card glass-card" style="max-width:448px;">
@@ -22,44 +23,44 @@ window.DivoomTemplates.deviceSettings = `
                      equal-width buttons so their left+right edges line up. -->
                 <!-- 2. Clock format -->
                 <div class="ds-row" style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
-                    <span class="form-label" style="font-size:12px;">Clock format</span>
-                    <div class="tabs-row ds-pill-2" role="tablist" id="hour24-seg" data-api="set_hour_type" style="margin-right:0; margin-left:auto;">
-                        <button class="tab-btn active" data-val="0">12-hour</button>
+                    <span class="form-label" style="font-size:12px;">Clock format<span class="ds-note" id="hour24-note"></span></span>
+                    <div class="tabs-row ds-pill-2" role="tablist" id="hour24-seg" aria-describedby="hour24-note" style="margin-right:0; margin-left:auto;">
+                        <button class="tab-btn" data-val="0">12-hour</button>
                         <button class="tab-btn" data-val="1">24-hour</button>
                     </div>
                 </div>
 
                 <!-- 3. Temperature unit -->
                 <div class="ds-row" style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
-                    <span class="form-label" style="font-size:12px;">Temperature</span>
-                    <div class="tabs-row ds-pill-2" role="tablist" id="tempf-seg" data-api="set_temp_unit" style="margin-right:0; margin-left:auto;">
-                        <button class="tab-btn active" data-val="0">Celsius</button>
+                    <span class="form-label" style="font-size:12px;">Temperature<span class="ds-note" id="tempf-note"></span></span>
+                    <div class="tabs-row ds-pill-2" role="tablist" id="tempf-seg" aria-describedby="tempf-note" style="margin-right:0; margin-left:auto;">
+                        <button class="tab-btn" data-val="0">Celsius</button>
                         <button class="tab-btn" data-val="1">Fahrenheit</button>
                     </div>
                 </div>
 
                 <!-- 4. Power mode -->
                 <div class="ds-row" style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
-                    <span class="form-label" style="font-size:12px;">Power mode</span>
-                    <div class="tabs-row ds-pill-2" role="tablist" id="lowpower-seg" data-api="set_low_power" style="margin-right:0; margin-left:auto;">
-                        <button class="tab-btn active" data-val="0">Normal</button>
+                    <span class="form-label" style="font-size:12px;">Power mode<span class="ds-note" id="lowpower-note"></span></span>
+                    <div class="tabs-row ds-pill-2" role="tablist" id="lowpower-seg" aria-describedby="lowpower-note" style="margin-right:0; margin-left:auto;">
+                        <button class="tab-btn" data-val="0">Normal</button>
                         <button class="tab-btn" data-val="1">Low power</button>
                     </div>
                 </div>
 
                 <!-- 5. Auto power-off (R42 §8: input+min+Save cluster right-aligned) -->
                 <div class="ds-row" style="display:flex; gap:10px; align-items:center;">
-                    <span class="form-label" style="font-size:12px;">Auto power-off</span>
-                    <input type="number" id="auto-off-min" class="text-input" min="0" max="240" value="0" style="width:80px; margin-left:auto;" title="minutes (0 = off)">
+                    <span class="form-label" style="font-size:12px;">Auto power-off<span class="ds-note" id="auto-off-note"></span></span>
+                    <input type="number" id="auto-off-min" aria-describedby="auto-off-note" class="text-input" min="0" max="240" step="1" style="width:80px; margin-left:auto;" title="minutes (0 = off)">
                     <span style="font-size:12px; color:var(--text-muted);">min</span>
                     <button id="auto-off-save" class="glow-btn compact">Save</button>
                 </div>
 
                 <!-- 6. Orientation -->
                 <div class="ds-row" style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
-                    <span class="form-label" style="font-size:12px;">Orientation</span>
-                    <div class="tabs-row" role="tablist" id="screen-dir-tabs" style="margin-right:0; margin-left:auto;">
-                        <button class="tab-btn active" data-dir="0">0°</button>
+                    <span class="form-label" style="font-size:12px;">Orientation<span class="ds-note" id="screen-dir-note"></span></span>
+                    <div class="tabs-row" role="tablist" id="screen-dir-tabs" aria-describedby="screen-dir-note" style="margin-right:0; margin-left:auto;">
+                        <button class="tab-btn" data-dir="0">0°</button>
                         <button class="tab-btn" data-dir="1">90°</button>
                         <button class="tab-btn" data-dir="2">180°</button>
                         <button class="tab-btn" data-dir="3">270°</button>
@@ -68,8 +69,8 @@ window.DivoomTemplates.deviceSettings = `
 
                 <!-- 7. Mirror -->
                 <div class="ds-row" style="display:flex; justify-content:space-between; align-items:center;">
-                    <span class="form-label" style="font-size:12px;">Mirror / flip display</span>
-                    <label class="switch" style="margin:0;"><input type="checkbox" id="screen-mirror-toggle"><span class="slider-round"></span></label>
+                    <span class="form-label" style="font-size:12px;">Mirror / flip display<span class="ds-note" id="screen-mirror-note"></span></span>
+                    <label class="switch" style="margin:0;"><input type="checkbox" id="screen-mirror-toggle" aria-describedby="screen-mirror-note"><span class="slider-round"></span></label>
                 </div>
 
                 <!-- 8. Update device time -->

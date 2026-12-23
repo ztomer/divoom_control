@@ -23,7 +23,7 @@
 
 use std::time::Duration;
 
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use crate::protocol::{err_code, ErrorCode};
 use crate::transport::{DeviceTransport, Read};
@@ -63,4 +63,48 @@ where
             &format!("{what}: the panel's link failed: {why}"),
         ),
     }
+}
+
+/// How long one Device Settings read waits for the panel (the lease's channel
+/// read allows the same). The pane asks four in a row and a panel may answer
+/// none of them; at the 30 s a call gets by default, a click on that panel
+/// would wait behind two minutes of silence.
+const SETTING_READ: Duration = Duration::from_millis(1500);
+
+/// [`read_reply`] for a value a settings pane shows: it gives up after
+/// [`SETTING_READ`], or sooner when the caller asked for less.
+pub async fn read_setting<F>(
+    dev: &DeviceTransport,
+    what: &str,
+    cmd_id: u8,
+    args: &[u8],
+    timeout: Duration,
+    min_len: usize,
+    parse: F,
+) -> Value
+where
+    F: FnOnce(&[u8]) -> Value,
+{
+    let wait = timeout.min(SETTING_READ);
+    read_reply(dev, what, cmd_id, args, wait, min_len, parse).await
+}
+
+/// Read a setting that has two values, 0 and 1. Any other byte names neither,
+/// so it is a failure that says which byte came back -- a panel that only
+/// echoes the 0xFF of the question has not said what it is set to.
+pub async fn read_switch(
+    dev: &DeviceTransport,
+    what: &str,
+    cmd_id: u8,
+    args: &[u8],
+    timeout: Duration,
+) -> Value {
+    read_setting(dev, what, cmd_id, args, timeout, 1, |p| match p[0] {
+        v @ 0..=1 => json!({"success": true, "result": v}),
+        other => err_code(
+            ErrorCode::DeviceFailed,
+            &format!("{what}: the panel answered 0x{other:02x}, expected 0 or 1"),
+        ),
+    })
+    .await
 }

@@ -39,6 +39,7 @@ ROUTINES_JS = REPO_ROOT / "divoom_gui" / "web_ui" / "templates_routines.js"
 SETTINGS_JS = _cat(
     [
         REPO_ROOT / "divoom_gui" / "web_ui" / "settings_hardware.js",
+        REPO_ROOT / "divoom_gui" / "web_ui" / "device_setting_values.js",
         REPO_ROOT / "divoom_gui" / "web_ui" / "settings_features.js",
     ]
 )

@@ -121,7 +121,6 @@ GESTURES = [
     ("24-hour clock", "#hour24-seg .tab-btn", {"set_hour_type"}),
     ("orientation", "#screen-dir-tabs .tab-btn", {"set_screen_dir"}),
     ("sync time", "#sync-time-btn", {"sync_time"}),
-    ("auto power off", "#auto-off-save", {"set_auto_power_off"}),
     ("anniversary", "#memorial-save", {"set_memorial"}),
     ("factory reset", "#factory-reset-btn", {"factory_reset"}),
     ("notification", "#notif-send", {"send_notification"}),
@@ -200,7 +199,7 @@ async def test_every_device_action_names_the_panel_clicked():
 
 @pytest.mark.asyncio
 async def test_a_rename_ticker_and_gallery_push_name_the_panel_clicked():
-    """The three gestures that take an input first: a name, a symbol, a tile."""
+    """The gestures that take an input first: a name, minutes, a symbol, a tile."""
     require_browser()
     from playwright.async_api import async_playwright
 
@@ -212,7 +211,9 @@ async def test_a_rename_ticker_and_gallery_push_name_the_panel_clicked():
             await eval_js(
                 page,
                 "() => { document.getElementById('device-name-input').value = 'Desk 2';"
-                " document.getElementById('device-name-save').click(); }",
+                " document.getElementById('device-name-save').click();"
+                " document.getElementById('auto-off-min').value = '30';"
+                " document.getElementById('auto-off-save').click(); }",
             )
             await _select(page, B)
             await eval_js(page, "() => window.displayTicker('AAPL')")  # B is selected now
@@ -229,6 +230,7 @@ async def test_a_rename_ticker_and_gallery_push_name_the_panel_clicked():
             sent = await _calls(page)
             named = {m: args[0] for m, args in sent}
             assert named.get("set_device_name") == A, sent
+            assert ("set_auto_power_off", [A, 30]) in sent, sent
             assert named.get("apply_stock_ticker") == B, sent
             assert named.get("play_gallery_art") == A, sent
         finally:
@@ -276,6 +278,7 @@ def test_every_device_action_resolves_its_panel_in_one_place():
     `ChannelSettings` (P5.2/P5.6), and nothing calls the old mac-less form."""
     writers = (
         "settings_features.js",
+        "device_setting_values.js",
         "alarms_editor.js",
         "widgets.js",
         "gallery.js",

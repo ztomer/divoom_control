@@ -188,6 +188,40 @@ class TestToolsApiCoverage(unittest.TestCase):
         self._on(dev)
         self.assertIsNone(self.api.tools.get_device_name(A))
 
+    # ---- Device Settings reads (DV.DEVICESETTINGSVALUES) ----------------
+
+    #: (bridge getter, the daemon call's family, that call's name)
+    SETTING_READS = (
+        ("get_hour_type", "system", "get_hour_type"),
+        ("get_temp_unit", "device", "get_temp_type"),
+        ("get_low_power", "device", "get_low_power"),
+    )
+
+    def _panel_answering(self, family, name, **answer):
+        dev = MagicMock()
+        setattr(getattr(dev, family), name, AsyncMock(**answer))
+        self._on(dev)
+
+    def test_a_switch_read_is_true_or_false_only_when_the_panel_said_so(self):
+        for getter, family, name in self.SETTING_READS:
+            read = getattr(self.api, getter)
+            for answered, shown in ((1, True), (0, False), (None, None), (255, None)):
+                with self.subTest(getter=getter, answered=answered):
+                    self._panel_answering(family, name, return_value=answered)
+                    self.assertIs(read(A), shown)
+            with self.subTest(getter=getter, answered="an error"):
+                self._panel_answering(family, name, side_effect=RuntimeError("no answer"))
+                self.assertIsNone(read(A))
+            with self.subTest(getter=getter, answered="no panel"):
+                self._on(None)
+                self.assertIsNone(read(A))
+
+    def test_auto_power_off_reads_the_minutes_and_a_failure_is_not_zero(self):
+        self._panel_answering("device", "get_auto_power_off", return_value=45)
+        self.assertEqual(self.api.get_auto_power_off(A), 45)
+        self._panel_answering("device", "get_auto_power_off", side_effect=RuntimeError("no answer"))
+        self.assertIsNone(self.api.get_auto_power_off(A))
+
     # ---- set_low_power (on/off coercion through DeviceSettings) --------
 
     def test_set_low_power_on_and_off(self):

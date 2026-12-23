@@ -17,6 +17,7 @@ from divoom_gui.aid_sleep import AidSleepMixin
 from divoom_gui.photo_albums import PhotoAlbumsMixin
 from divoom_gui.weather_city import WeatherCityMixin
 from divoom_gui.lighting_forward import LightingForwardMixin
+from divoom_gui.device_settings_forward import DeviceSettingsForwardMixin
 from divoom_gui.panels import PanelsMixin
 
 from divoom_gui.api import AsyncLoopThread
@@ -40,6 +41,7 @@ class DivoomGuiAPI(
     PhotoAlbumsMixin,
     WeatherCityMixin,
     LightingForwardMixin,
+    DeviceSettingsForwardMixin,
     PanelsMixin,
 ):
     """The PyWebView JS api bridge orchestrator."""
@@ -193,23 +195,11 @@ class DivoomGuiAPI(
     def set_noise(self, mac: str, action: str = "start") -> bool:
         return self.tools.set_noise(mac, action)
 
-    def set_hour_type(self, mac: str, is_24h) -> bool:
-        return self.tools.set_hour_type(mac, is_24h)
-
-    def set_temp_unit(self, mac: str, fahrenheit) -> bool:
-        return self.tools.set_temp_unit(mac, fahrenheit)
-
     def sync_time(self, mac: str) -> bool:
         return self.tools.sync_time(mac)
 
     def set_device_name(self, mac: str, name: str) -> bool:
         return self.tools.set_device_name(mac, name)
-
-    def set_auto_power_off(self, mac: str, minutes: int) -> bool:
-        return self.tools.set_auto_power_off(mac, minutes)
-
-    def set_low_power(self, mac: str, on) -> bool:
-        return self.tools.set_low_power(mac, on)
 
     def set_clock_rich(
         self,

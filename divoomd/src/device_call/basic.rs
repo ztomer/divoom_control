@@ -7,7 +7,7 @@ use crate::protocol::{
 use crate::wire::WireNarrow as _;
 use serde_json::{json, Value};
 
-use super::read::read_reply;
+use super::read::{read_reply, read_setting, read_switch};
 
 mod display;
 pub(crate) use display::clock_packet_from_call;
@@ -388,19 +388,7 @@ async fn set_low_power_switch(ctx: CallCtx<'_>) -> Value {
 }
 
 async fn get_low_power_switch(ctx: CallCtx<'_>) -> Value {
-    let dev = ctx.dev;
-    let timeout = ctx.timeout;
-
-    read_reply(
-        dev,
-        "get_low_power_switch",
-        0xb3,
-        &[],
-        timeout,
-        1,
-        |p| json!({"success": true, "result": i64::from(p[0])}),
-    )
-    .await
+    read_switch(ctx.dev, "get_low_power_switch", 0xb3, &[], ctx.timeout).await
 }
 
 async fn set_auto_power_off(ctx: CallCtx<'_>) -> Value {
@@ -428,7 +416,7 @@ async fn get_auto_power_off(ctx: CallCtx<'_>) -> Value {
     let dev = ctx.dev;
     let timeout = ctx.timeout;
 
-    read_reply(dev, "get_auto_power_off", 0xac, &[], timeout, 2, |p| {
+    read_setting(dev, "get_auto_power_off", 0xac, &[], timeout, 2, |p| {
         let minutes = i64::from(u16::from_le_bytes([p[0], p[1]]));
         json!({"success": true, "result": minutes})
     })
