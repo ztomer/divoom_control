@@ -45,7 +45,7 @@ use serde_json::{json, Map, Value};
 use std::path::PathBuf;
 
 use crate::daemon::Daemon;
-use crate::protocol::make_request;
+use crate::protocol::{make_request, ArgNames};
 
 /// How long the daemon waits before it starts restoring, so the client that
 /// started it gets the radio first.
@@ -58,12 +58,22 @@ use crate::protocol::make_request;
 const RESTORE_DELAY: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// One panel this daemon holds, and the connect request that made it.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct WantedLink {
     /// The id the fleet knows it by: a mac, or `LAN:<ip>`.
     pub id: String,
     /// The `connect` arguments that produced the link, replayed verbatim.
     pub args: Value,
+}
+
+/// By hand: a Wi-Fi link's arguments hold the panel's token.
+impl std::fmt::Debug for WantedLink {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WantedLink")
+            .field("id", &self.id)
+            .field("args", &ArgNames(&self.args))
+            .finish()
+    }
 }
 
 /// The wall this daemon holds: its slots and the cell size they were laid

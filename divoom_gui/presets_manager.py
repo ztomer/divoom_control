@@ -69,7 +69,6 @@ class PresetsManagerMixin:
             timeout = default_timeout
             limit = default_limit
             lan_ip = ""
-            lan_token = 0
 
             last_connected_device = ""
             last_detected_count = 0
@@ -92,7 +91,6 @@ class PresetsManagerMixin:
                 last_connected_device = cfg.get("gui", "last_connected_device", fallback="")
                 last_detected_count = _safe_int(cfg.get("gui", "last_detected_count", fallback="0"), 0)
                 lan_ip = cfg.get("lan", "device_ip", fallback="")
-                lan_token = _safe_int(cfg.get("lan", "local_token", fallback="0"), 0)
 
             presets_file = self._get_presets_file()
             slots = {}
@@ -150,7 +148,6 @@ class PresetsManagerMixin:
                     "last_connected_device": last_connected_device,
                     "slots": slots,
                     "lan_ip": lan_ip,
-                    "lan_token": lan_token,
                     "devices": cached_devices,
                     "cloud_connected": cloud_connected,
                     "cloud_email": cloud_email,
@@ -163,6 +160,9 @@ class PresetsManagerMixin:
             return json.dumps({})
 
     def load_lan_devices(self) -> str:
+        """The saved Wi-Fi panels for the page: each address, and whether a
+        token is saved for it. The token itself stays in presets.json; the one
+        thing that needs it is the connect (`ScannerMixin._lan_token_for`)."""
         logger.info("GUI Action: Loading LAN devices...")
         try:
             presets_file = self._get_presets_file()
@@ -173,13 +173,13 @@ class PresetsManagerMixin:
                     devices = presets.get("lan_devices", [])
                 except Exception:
                     pass
-            return json.dumps(devices)
+            return json.dumps([{"ip": d.get("ip"), "token_saved": bool(d.get("token"))} for d in devices])
         except Exception as e:
             logger.error(f"Failed to load LAN devices: {e}")
             return json.dumps([])
 
     def add_lan_device(self, ip: str, token: int) -> bool:
-        logger.info(f"GUI Action: Adding LAN device ip={ip} token={token}...")
+        logger.info(f"GUI Action: Adding LAN device ip={ip} ({'token given' if token else 'no token'})...")
         try:
             presets_file = self._get_presets_file()
             presets = {}

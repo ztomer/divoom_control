@@ -252,7 +252,7 @@ def test_load_lan_devices_happy_path(home):
         json.dumps({"lan_devices": [{"ip": "1.2.3.4", "token": 9}]}), encoding="utf-8"
     )
     h = Host()
-    assert json.loads(h.load_lan_devices()) == [{"ip": "1.2.3.4", "token": 9}]
+    assert json.loads(h.load_lan_devices()) == [{"ip": "1.2.3.4", "token_saved": True}]
 
 
 def test_load_lan_devices_corrupt_file_returns_empty(home):

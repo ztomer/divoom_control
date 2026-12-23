@@ -111,8 +111,29 @@ pub fn protocol_capabilities() -> Vec<&'static str> {
 
 pub use crate::error_code::{err_code, err_with, ok_reply, CodedError, ErrorCode};
 
+/// A request's arguments in a debug print: their names. A value can be a
+/// panel's Wi-Fi token or the account's password, and a print is a log line.
+pub(crate) struct ArgNames<'a>(pub(crate) &'a Value);
+
+impl std::fmt::Debug for ArgNames<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let names = self.0.as_object().into_iter().flat_map(|args| args.keys());
+        f.debug_set().entries(names).finish()
+    }
+}
+
+impl std::fmt::Debug for Request {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Request")
+            .field("command", &self.command)
+            .field("args", &ArgNames(&self.args))
+            .field("token", &self.token.as_ref().map(|_| "given"))
+            .finish()
+    }
+}
+
 /// A client request: `{"command": ..., "args": {...}, "token"?: ...}`.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Request {
     pub command: String,
     #[serde(default)]

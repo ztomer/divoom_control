@@ -462,6 +462,6 @@ class LanTransport(LanPhotoMixin, LanExtrasMixin):
     def __repr__(self) -> str:
         return (
             f"LanTransport(device_ip={self.device_ip!r}, "
-            f"local_token={self.local_token}, "
+            f"local_token={'saved' if self.local_token else 'none'}, "
             f"transport={self.transport.badge} {self.transport.label})"
         )

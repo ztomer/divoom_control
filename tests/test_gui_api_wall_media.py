@@ -355,7 +355,7 @@ class TestGuiApiWallMedia(GuiApiTestBase):
                     devices = json.loads(self.api.load_lan_devices())
                     self.assertEqual(len(devices), 1)
                     self.assertEqual(devices[0]["ip"], "192.168.1.100")
-                    self.assertEqual(devices[0]["token"], 123)
+                    self.assertIs(devices[0]["token_saved"], True)
 
                     # Delete device
                     self.assertTrue(self.api.delete_lan_device("192.168.1.100"))

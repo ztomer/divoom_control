@@ -416,9 +416,10 @@ class TestLanTransportMisc(unittest.TestCase):
         lan = LanTransport(device_ip="10.0.0.5")
         assert lan.transport is Transport.LAN
 
-    def test_repr_includes_ip_and_token(self):
+    def test_repr_names_the_panel_and_never_its_token(self):
         lan = LanTransport(device_ip="10.0.0.5", local_token=42)
         r = repr(lan)
         assert "10.0.0.5" in r
-        assert "42" in r
+        assert "42" not in r
+        assert "local_token=saved" in r
         assert "LAN" in r

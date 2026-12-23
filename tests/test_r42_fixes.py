@@ -124,7 +124,7 @@ def test_load_config_corrupt_int_field_does_not_wipe_whole_config(tmp_path, monk
     assert data["email"] == "user@example.com"  # whole config survives
     assert data["timeout"] == 20  # corrupt -> default
     assert data["limit"] == 7  # valid   -> parsed
-    assert data["lan_token"] == 0  # corrupt -> default
+    assert "lan_token" not in data  # the page gets no token at all (DV.WIFITOKENSHOWN)
 
 
 # ── settings backup and restore ────────────────────────────────────────────

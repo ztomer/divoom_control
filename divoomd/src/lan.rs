@@ -14,10 +14,28 @@ pub const PORT: u16 = 9000;
 pub const PATH: &str = "/divoom_api";
 
 /// A LAN transport target.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct LanTransport {
     pub device_ip: String,
     pub local_token: i64,
+}
+
+/// By hand: a debug print is a log line, and the token lets whoever reads it
+/// command the panel. It says that one is saved, never which.
+impl std::fmt::Debug for LanTransport {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LanTransport")
+            .field("device_ip", &self.device_ip)
+            .field(
+                "local_token",
+                &if self.local_token == 0 {
+                    "no token"
+                } else {
+                    "token saved"
+                },
+            )
+            .finish()
+    }
 }
 
 /// Why a LAN request failed (mirrors what `_validate_lan_response` raises).

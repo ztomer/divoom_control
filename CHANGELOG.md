@@ -6,6 +6,8 @@ shipped milestone (per the project planning docs).
 
 ## Unreleased
 
+- **A Wi-Fi panel's token is not logged or shown (DV.WIFITOKENSHOWN).** Adding a Wi-Fi screen wrote its token in clear to the page's log, and Settings drew it in the table of registered screens. The token is what lets a program command the panel. The log and the table say that a token is saved now, never which; the page is no longer sent the value, and no debug print of a link, a request or the Wi-Fi transport holds it.
+
 ## v0.48.0 — The hot channel's panel list saves whole, Wi-Fi panels included, and a panel taken off stays off
 
 - **The hot channel's panel list saves whole, and stays as set (DV.HOTCHANNELSAVE).** One Wi-Fi or MAC address in the list lost the whole save: the list was the keys of `config.ini`'s `[gallery]` table, and an INI key cannot hold a `:`. And a panel taken off came back when a gallery style was clicked, because a `[gallery]` row meant both "this panel likes style 3" and "push to this panel". The list is now its own (`[hot_channel] panels`), and `[gallery]` holds styles only; an older file's rows are read as its list until the first write. What names a panel is decided in one place on each side (`divoom_lib/panel_id.py`, `divoomd/src/panel_id.rs`, both run on `tests/fixtures/panel_ids.json`): a name that is no panel is refused by name and the rest is saved. The virtual wall's style no longer makes the scheduled push report a failure, and a settings file that cannot be read is no longer overwritten. Pinned by `tests/test_hot_channel_panel_list.py`.

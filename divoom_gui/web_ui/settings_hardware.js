@@ -335,7 +335,7 @@ document.addEventListener("DOMContentLoaded", () => {
             const px = window.panelPixels(`LAN:${d.ip}`);
             tr.innerHTML = `
                 <td style="font-weight:600; cursor:pointer;" class="lan-connect-cell"> ${d.ip}</td>
-                <td>${d.token || 0}</td>
+                <td>${d.token_saved ? "Token saved" : "No token"}</td>
                 <td>${px ? `${px}x${px}` : "–"}</td>
                 <td>—</td>
                 <td>

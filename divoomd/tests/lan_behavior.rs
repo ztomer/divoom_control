@@ -69,3 +69,27 @@ fn validate_tolerates_non_object_json() {
     // a JSON array has no error_code -> success (Python: err = None for non-dict)
     assert!(validate_response(200, "[1,2,3]", "X").is_ok());
 }
+
+/// DV.WIFITOKENSHOWN: a debug print is a log line one `{:?}` away. Nothing
+/// that carries a panel's token (or a request's password) prints it.
+#[test]
+fn a_debug_print_never_holds_a_panels_token() {
+    const TOKEN: i64 = 918_273_645;
+    let args = serde_json::json!({"lan_ip": "192.168.7.7", "lan_token": TOKEN});
+    let link = divoomd::links::WantedLink {
+        id: "LAN:192.168.7.7".into(),
+        args: args.clone(),
+    };
+    let request =
+        divoomd::protocol::make_request("connect", Some(args), Some("the-tcp-secret".into()));
+    let printed = format!(
+        "{:?} {link:?} {request:?}",
+        LanTransport::new("192.168.7.7", TOKEN)
+    );
+    assert!(!printed.contains(&TOKEN.to_string()), "{printed}");
+    assert!(!printed.contains("the-tcp-secret"), "{printed}");
+    // It still says what a reader of a log needs: which panel, which fields.
+    for told in ["192.168.7.7", "connect", "lan_token", "token saved"] {
+        assert!(printed.contains(told), "{told} in {printed}");
+    }
+}
