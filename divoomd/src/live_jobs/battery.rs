@@ -25,7 +25,7 @@ struct PowerSource {
 /// Charge of the built-in battery in percent, or `None` when this Mac has none
 /// or did not say. Never a stand-in number: 100 reads as "full".
 pub(crate) fn percent() -> Option<u8> {
-    percent_of(&power_sources())
+    percent_of(&power_sources()?)
 }
 
 /// A UPS is a power source too, and is not this Mac's battery.
@@ -42,19 +42,17 @@ fn percent_of(sources: &[PowerSource]) -> Option<u8> {
     u8::try_from(current.min(max).checked_mul(100)? / max).ok()
 }
 
-fn power_sources() -> Vec<PowerSource> {
-    let Some(info) = IOPSCopyPowerSourcesInfo() else {
-        return Vec::new();
-    };
+/// Every power source, or `None` when `IOKit` hands out no list.
+fn power_sources() -> Option<Vec<PowerSource>> {
+    let info = IOPSCopyPowerSourcesInfo()?;
     // SAFETY: `info` is the blob `IOPSCopyPowerSourcesInfo` returned, not NULL,
     // and it outlives the call. The list is a Copy result; `CFRetained`
     // releases it.
-    let Some(list) = (unsafe { IOPSCopyPowerSourcesList(Some(&info)) }) else {
-        return Vec::new();
-    };
+    let list = unsafe { IOPSCopyPowerSourcesList(Some(&info)) }?;
     // SAFETY: the list is documented as an array of `CFTypeRef`.
     let list = unsafe { list.cast_unchecked::<CFType>() };
-    list.iter()
+    let sources = list
+        .iter()
         .filter_map(|source| {
             // SAFETY: `info` is the blob the list was made from and `source`
             // is one of its entries. The description belongs to `info`; the
@@ -62,7 +60,8 @@ fn power_sources() -> Vec<PowerSource> {
             let dict = unsafe { IOPSGetPowerSourceDescription(Some(&info), Some(&source)) }?;
             Some(describe(&dict))
         })
-        .collect()
+        .collect();
+    Some(sources)
 }
 
 fn describe(dict: &CFDictionary) -> PowerSource {
