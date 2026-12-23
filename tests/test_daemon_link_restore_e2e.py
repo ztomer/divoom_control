@@ -15,6 +15,7 @@ test's file is its own — a mock panel is a test double and belongs in a
 test's list, never in the user's.
 """
 
+import contextlib
 import os
 import signal
 import subprocess
@@ -31,8 +32,8 @@ from divoom_client.daemon_protocol import DaemonClient
 
 # A path of its own: the well-known socket belongs to the user's app, and
 # this file must not depend on whatever else is running.
-SOCKET_PATH = os.environ.get("DIVOOM_TEST_SOCKET", "/tmp/divoom_link_restore_tests.sock")
-LINKS_PATH = os.environ.get("DIVOOM_TEST_LINKS_PATH", "/tmp/divoom_link_restore_tests.json")
+SOCKET_PATH = os.environ.get("DIVOOM_TEST_SOCKET", f"/tmp/divoom_link_restore_tests_{os.getpid()}.sock")
+LINKS_PATH = os.environ.get("DIVOOM_TEST_LINKS_PATH", f"/tmp/divoom_link_restore_tests_{os.getpid()}.json")
 
 _daemon_handle = None
 
@@ -58,11 +59,9 @@ def _terminate_handle(handle) -> None:
 
 
 def _clear_socket() -> None:
-    if os.path.exists(SOCKET_PATH):
-        try:
-            os.remove(SOCKET_PATH)
-        except OSError:
-            pass
+    for path in (SOCKET_PATH, f"{SOCKET_PATH}.lock"):
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(path)
 
 
 def _start_daemon() -> DaemonClient:

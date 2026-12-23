@@ -59,6 +59,11 @@ def _table(*rows):
 # ── Which processes are a test's: pure, no browser ───────────────────────────
 
 
+def test_a_command_line_that_is_no_utf8_is_a_row_like_any_other():
+    """One such program anywhere on the machine stopped every session at its start."""
+    assert [p.pid for p in R.parse_table(b"  7 1 7 501 /bin/odd \xff\n  8 1 8 501 /bin/plain\n")] == [7, 8]
+
+
 def test_a_browser_is_named_by_its_test_home_never_by_its_name():
     # The USER'S camoufox (the gemini-camoufox transport) runs from the real
     # cache. Same name, same binary: not ours, so never a candidate.

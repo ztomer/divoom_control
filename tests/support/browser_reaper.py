@@ -83,10 +83,11 @@ class Proc:
         return m.group("home") if m else None
 
 
-def parse_table(text: str) -> list[Proc]:
-    """Rows of ``ps -o pid=,ppid=,pgid=,uid=,command=``."""
+def parse_table(out: bytes) -> list[Proc]:
+    """Rows of ``ps -o pid=,ppid=,pgid=,uid=,command=``. A command line is bytes:
+    any program on the machine may run with one that is no UTF-8."""
     procs = []
-    for line in text.splitlines():
+    for line in out.decode(errors="replace").splitlines():
         parts = line.split(None, 4)
         if len(parts) < 5 or not all(p.isdigit() for p in parts[:4]):
             continue
@@ -99,7 +100,6 @@ def table() -> list[Proc]:
         ["ps", "-axww", "-o", "pid=,ppid=,pgid=,uid=,command="],
         stdin=subprocess.DEVNULL,
         capture_output=True,
-        text=True,
         check=True,
     ).stdout
     return parse_table(out)

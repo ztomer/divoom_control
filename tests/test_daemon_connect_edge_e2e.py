@@ -14,6 +14,7 @@ device that isn't there, connect-while-already-connected, and device ops after
 disconnect.
 """
 
+import contextlib
 import os
 import signal
 import subprocess
@@ -38,7 +39,7 @@ from divoom_client.daemon_protocol import DaemonClient
 # dedicated one makes the suite independent of whatever else is running, and
 # keeps the guard below meaningful: a daemon answering HERE really is a
 # leftover from a previous run of this file.
-DEFAULT_SOCKET_PATH = os.environ.get("DIVOOM_TEST_SOCKET", "/tmp/divoom_e2e_tests.sock")
+DEFAULT_SOCKET_PATH = os.environ.get("DIVOOM_TEST_SOCKET", f"/tmp/divoom_e2e_tests_{os.getpid()}.sock")
 
 # Handle for the daemon THIS test file spawned — an int pid (disclaimed
 # posix_spawn path) or a subprocess.Popen (fallback path). Only ever
@@ -127,11 +128,9 @@ def _kill_daemon():
     global _daemon_handle
     _terminate_handle(_daemon_handle)
     _daemon_handle = None
-    if os.path.exists(DEFAULT_SOCKET_PATH):
-        try:
-            os.remove(DEFAULT_SOCKET_PATH)
-        except OSError:
-            pass
+    for path in (DEFAULT_SOCKET_PATH, f"{DEFAULT_SOCKET_PATH}.lock"):
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(path)
 
 
 def test_mock_connect_marks_device_connected():

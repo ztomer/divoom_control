@@ -157,7 +157,7 @@ def test_unix_socket_server():
     import os
     import control_server as cs
 
-    sock_path = "/tmp/t_div.sock"
+    sock_path = f"/tmp/t_div_{os.getpid()}.sock"
     api = FakeApi()
 
     # Start server in background
