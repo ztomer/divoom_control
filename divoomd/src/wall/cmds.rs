@@ -4,9 +4,11 @@
 use super::{DivoomWall, WallConfig};
 use crate::daemon::{Daemon, DeviceTransport};
 use crate::protocol::{err_code, err_with, ErrorCode, Request};
+use crate::reported_panels::Reported;
+use crate::store_file;
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// Where the layout lives, and whether the operator NAMED the file
@@ -20,55 +22,25 @@ fn topology_location() -> Option<(PathBuf, bool)> {
     Some((dir, false))
 }
 
-fn topology_path() -> Option<PathBuf> {
-    topology_location().map(|(p, _)| p)
-}
-
-/// Drop every placement no real device ever reported (D.DV2), in the
-/// owner's default layout only: a named layout is a test's, and its doubles
-/// belong there. The dropped ids, for the caller to say.
-fn drop_unreported(top: &mut Value, named: bool) -> Vec<String> {
-    if named {
-        return Vec::new();
+/// The saved layout's shape: an object, its `devices` an object and its
+/// `rooms` a list where it has them. The merge and the reads rely on it.
+fn layout_shape(top: Value) -> Result<Value, String> {
+    let whole = top.is_object()
+        && top.get("devices").is_none_or(Value::is_object)
+        && top.get("rooms").is_none_or(Value::is_array);
+    if whole {
+        Ok(top)
+    } else {
+        Err("not a layout: devices is an object and rooms a list".to_string())
     }
-    retain_reported(top, &crate::reported_panels::Reported::load())
 }
 
-/// The layout's placements `reported` admits, the rest dropped and named.
-fn retain_reported(top: &mut Value, reported: &crate::reported_panels::Reported) -> Vec<String> {
-    top.get_mut("devices")
-        .and_then(Value::as_object_mut)
-        .map_or_default(|devices| reported.retain_admitted(devices))
+fn parse_layout(bytes: &[u8]) -> Result<Value, String> {
+    store_file::json(bytes).and_then(layout_shape)
 }
 
-/// The saved layout. In the owner's default location a placement no real
-/// device ever reported is dropped on the way in, and the file is rewritten
-/// without it -- the migration that took the invented fleet out of the
-/// owner's `topology.json` is this read.
-pub fn load_topology() -> Value {
-    load_topology_at(topology_location())
-}
-
-/// `load_topology` from the location given: the seam its tests use, so no
-/// test has to set the process-wide `DIVOOM_TOPOLOGY_PATH` another reads.
-fn load_topology_at(location: Option<(PathBuf, bool)>) -> Value {
-    if let Some((path, named)) = location {
-        if let Ok(s) = std::fs::read_to_string(&path) {
-            if let Ok(mut val) = serde_json::from_str::<Value>(&s) {
-                let dropped = drop_unreported(&mut val, named);
-                if !dropped.is_empty() {
-                    eprintln!(
-                        "divoomd: topology.json placed panels no device ever reported; dropped: {}",
-                        dropped.join(", ")
-                    );
-                    if let Err(e) = save_topology(&val) {
-                        eprintln!("divoomd: could not rewrite topology.json: {e}");
-                    }
-                }
-                return val;
-            }
-        }
-    }
+/// The layout of a daemon nothing was saved for.
+fn default_layout() -> Value {
     json!({
         "devices": {},
         "wall_linked": true,
@@ -76,13 +48,74 @@ fn load_topology_at(location: Option<(PathBuf, bool)>) -> Value {
     })
 }
 
-pub fn save_topology(val: &Value) -> Result<(), String> {
-    let path = topology_path().ok_or_else(|| "cannot find config directory".to_string())?;
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
+/// The panels a layout may place, or `None` for all of them: the owner's
+/// default layout holds only what a real device reported (D.DV2), a NAMED
+/// layout is a test's, and its doubles belong there.
+///
+/// Read before the layout's lock is taken: it reads stores of its own.
+fn admitted_in(named: bool) -> Option<Reported> {
+    (!named).then(Reported::load)
+}
+
+/// Drop every placement `reported` does not admit; the dropped ids, for the
+/// caller to say.
+fn retain_reported(top: &mut Value, reported: Option<&Reported>) -> Vec<String> {
+    let devices = top.get_mut("devices").and_then(Value::as_object_mut);
+    match (devices, reported) {
+        (Some(devices), Some(reported)) => reported.retain_admitted(devices),
+        _ => Vec::new(),
     }
-    let s = serde_json::to_string_pretty(val).map_err(|e| e.to_string())?;
-    std::fs::write(&path, s).map_err(|e| e.to_string())
+}
+
+/// The saved layout. In the owner's default location a placement no real
+/// device ever reported is dropped on the way in, and the file is rewritten
+/// without it -- the migration that took the invented fleet out of the
+/// owner's `topology.json` is this read.
+pub fn load_topology() -> Value {
+    topology_location().map_or_else(default_layout, |(path, named)| {
+        load_topology_at(&path, admitted_in(named).as_ref())
+    })
+}
+
+/// `load_topology` from the location given: the seam its tests use, so no
+/// test has to set the process-wide `DIVOOM_TOPOLOGY_PATH` another reads.
+fn load_topology_at(path: &Path, reported: Option<&Reported>) -> Value {
+    let mut top = store_file::load(path, parse_layout)
+        .good()
+        .unwrap_or_else(default_layout);
+    let dropped = retain_reported(&mut top, reported);
+    if !dropped.is_empty() {
+        eprintln!(
+            "divoomd: topology.json placed panels no device ever reported; dropped: {}",
+            dropped.join(", ")
+        );
+        let without = store_file::change(path, parse_layout, |now| {
+            now.map(|mut now| {
+                retain_reported(&mut now, reported);
+                now
+            })
+        });
+        if let Err(e) = without {
+            eprintln!("divoomd: could not rewrite topology.json: {e}");
+        }
+    }
+    top
+}
+
+/// Merge `new` into the layout saved at `path`; the ids that were not stored,
+/// because no real device reported them.
+fn save_topology_at(
+    path: &Path,
+    new: &Value,
+    reported: Option<&Reported>,
+) -> Result<Vec<String>, String> {
+    let mut dropped = Vec::new();
+    store_file::change(path, parse_layout, |now| {
+        let mut merged = merge_topology(now.unwrap_or_else(default_layout), new);
+        dropped = retain_reported(&mut merged, reported);
+        Some(merged)
+    })?;
+    Ok(dropped)
 }
 
 pub async fn cmd_get_topology(daemon: &Daemon, _req: &Request) -> Value {
@@ -231,14 +264,18 @@ pub async fn cmd_set_topology(_daemon: &Daemon, req: &Request) -> Value {
         .get("topology")
         .cloned()
         .unwrap_or_else(|| req.args.clone());
-    let named = topology_location().is_some_and(|(_, named)| named);
-    let mut merged = merge_topology(load_topology(), &top);
+    let top = match layout_shape(top) {
+        Ok(top) => top,
+        Err(e) => return err_code(ErrorCode::BadRequest, &e),
+    };
+    let saved = topology_location()
+        .ok_or("cannot find config directory".to_string())
+        .and_then(|(path, named)| save_topology_at(&path, &top, admitted_in(named).as_ref()));
     // A placement for a panel no real device reported is not stored (D.DV2):
     // the reply names it, so the writer learns it was refused.
-    let dropped = drop_unreported(&mut merged, named);
-    match save_topology(&merged) {
-        Ok(()) if dropped.is_empty() => json!({"success": true}),
-        Ok(()) => json!({"success": true, "dropped": dropped}),
+    match saved {
+        Ok(dropped) if dropped.is_empty() => json!({"success": true}),
+        Ok(dropped) => json!({"success": true, "dropped": dropped}),
         Err(e) => err_code(
             ErrorCode::Internal,
             &format!("failed to save topology: {e}"),

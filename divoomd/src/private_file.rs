@@ -70,10 +70,8 @@ pub fn write_private(path: &Path, data: &str) -> Result<(), String> {
         // On the disk before the rename is: otherwise a power cut can leave
         // the new name on an empty file, the damage this write exists to avoid.
         .and_then(|()| temp.as_file().sync_all())
-        .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
-    temp.persist(path)
-        .map(drop)
-        .map_err(|e| format!("cannot replace {}: {}", path.display(), e.error))
+        .and_then(|()| temp.persist(path).map(drop).map_err(|e| e.error))
+        .map_err(|e| format!("cannot write {}: {e}", path.display()))
 }
 
 #[cfg(test)]

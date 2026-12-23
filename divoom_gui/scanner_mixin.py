@@ -11,8 +11,9 @@ import json
 import logging
 from pathlib import Path
 
+from divoom_gui import store_file
 from divoom_gui.daemon_bridge import DaemonDeviceProxy
-from divoom_lib.utils.atomic_io import atomic_write_text, atomic_write_config
+from divoom_lib.utils.atomic_io import atomic_write_config
 
 logger = logging.getLogger("divoom_gui")
 
@@ -189,11 +190,7 @@ class ScannerMixin:
         known-but-undetected chips."""
         try:
             cache_file = Path.home() / ".config" / "divoom-control" / "discovered_devices.json"
-            if not cache_file.exists():
-                return json.dumps([])
-            known = json.loads(cache_file.read_text(encoding="utf-8"))
-            if not isinstance(known, list):
-                return json.dumps([])
+            known = store_file.load(cache_file)
             detected = set()
             for d in getattr(self, "discovered_list", None) or []:
                 addr = d.get("address") or d.get("ip")
@@ -254,29 +251,22 @@ class ScannerMixin:
             cfg_dir = Path.home() / ".config" / "divoom-control"
             cfg_dir.mkdir(parents=True, exist_ok=True)
             cache_file = cfg_dir / "discovered_devices.json"
-            # Merge: preserve existing known devices, update with fresh scan
-            known = {}
-            if cache_file.exists():
-                try:
-                    existing = json.loads(cache_file.read_text(encoding="utf-8"))
-                    if isinstance(existing, list):
-                        for d in existing:
-                            addr = d.get("address") or d.get("ip")
-                            if addr:
-                                known[addr] = d
-                except Exception:
-                    known = {}
             now = __import__("time").time()
-            for d in results:
-                addr = d.get("address") or d.get("ip")
-                if addr:
-                    prev = known.get(addr, {})
-                    prev.update(d)
-                    prev["first_seen"] = prev.get("first_seen", now)
-                    prev["last_seen"] = now
-                    known[addr] = prev
-            merged = list(known.values())
-            atomic_write_text(cache_file, json.dumps(merged, indent=2))
+
+            # Merge: preserve existing known devices, update with fresh scan
+            def merge(existing: list) -> list:
+                known = {addr: d for d in existing if (addr := d.get("address") or d.get("ip"))}
+                for d in results:
+                    addr = d.get("address") or d.get("ip")
+                    if addr:
+                        prev = known.get(addr, {})
+                        prev.update(d)
+                        prev["first_seen"] = prev.get("first_seen", now)
+                        prev["last_seen"] = now
+                        known[addr] = prev
+                return list(known.values())
+
+            store_file.change(cache_file, merge)
             import configparser
 
             config_file = cfg_dir / "config.ini"
@@ -392,29 +382,22 @@ class ScannerMixin:
             return False
 
     def _lan_token_for(self, ip: str) -> int:
-        presets_file = self._get_presets_file()
-        if presets_file.exists():
-            try:
-                presets = json.loads(presets_file.read_text(encoding="utf-8"))
-                for d in presets.get("lan_devices", []):
-                    if d.get("ip") == ip:
-                        return int(d.get("token", 0))
-            except Exception:
-                pass
+        for d in store_file.load(self._get_presets_file()).get("lan_devices") or []:
+            if d.get("ip") == ip:
+                try:
+                    return int(d.get("token", 0))
+                except TypeError, ValueError:
+                    return 0
         return 0
 
     def _device_name_for(self, address: str) -> str | None:
         for d in self.discovered_list:
             if d.get("address") == address:
                 return d.get("name")
-        try:
-            cache_file = Path.home() / ".config" / "divoom-control" / "discovered_devices.json"
-            if cache_file.exists():
-                for d in json.loads(cache_file.read_text(encoding="utf-8")):
-                    if d.get("address") == address:
-                        return d.get("name")
-        except Exception:
-            pass
+        cache_file = Path.home() / ".config" / "divoom-control" / "discovered_devices.json"
+        for d in store_file.load(cache_file):
+            if d.get("address") == address:
+                return d.get("name")
         return None
 
     def _persist_last_connected(self, address: str) -> None:
@@ -440,31 +423,9 @@ class ScannerMixin:
         self.wall_instance = None
 
         try:
-            presets_file = self._get_presets_file()
-            presets = {}
-            if presets_file.exists():
-                try:
-                    presets = json.loads(presets_file.read_text(encoding="utf-8"))
-                except Exception as parse_err:
-                    # R42 §5: this writer fires on EVERY arranger change; if an
-                    # existing file fails to parse (partial write, race), do NOT
-                    # plough on with {} — that rewrote presets.json with only
-                    # _last_active_slots_ and silently destroyed every saved
-                    # preset. Skip this save instead.
-                    logger.warning(
-                        f"presets.json exists but is unreadable ({parse_err}); "
-                        "skipping last-active-slots save to avoid wiping presets"
-                    )
-                    return
-            presets["_last_active_slots_"] = self.wall_slots
-            # Atomic write so a crash mid-write can't corrupt the file other
-            # writers/readers share. The previous hand-rolled version used a
-            # FIXED ".json.tmp" name with no fsync — two arranger changes close
-            # together (this fires on EVERY change) wrote the same tmp path and
-            # could interleave/replace each other's partial file. Use the shared
-            # helper (unique temp per call + fsync + os.replace), matching the
-            # other writers in this file.
-            atomic_write_text(presets_file, json.dumps(presets, indent=2))
+            store_file.change(
+                self._get_presets_file(), lambda presets: {**presets, "_last_active_slots_": self.wall_slots}
+            )
         except Exception as e:
             logger.warning(f"Failed to save last active slots: {e}")
 

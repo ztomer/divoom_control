@@ -76,9 +76,11 @@ def test_update_wall_slots_does_not_wipe_presets_on_corrupt_file(tmp_path):
     f.write_text("{ corrupted json !!!")
     host = _Host(f)
     ScannerMixin.update_wall_slots(host, json.dumps({"AA": {"x": 0}}))
-    # The corrupt file must be left untouched — NOT rewritten with only
+    # The corrupt file must be kept — NOT rewritten with only
     # _last_active_slots_ (the old behavior destroyed every named preset).
-    assert f.read_text() == "{ corrupted json !!!"
+    # It is kept aside, so the next saves are not refused for good.
+    assert [p.read_text() for p in tmp_path.glob("presets.damaged-*.json")] == ["{ corrupted json !!!"]
+    assert json.loads(f.read_text()) == {"_last_active_slots_": {"AA": {"x": 0}}}
 
 
 def test_update_wall_slots_preserves_named_presets(tmp_path):

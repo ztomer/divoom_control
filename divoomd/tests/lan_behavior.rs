@@ -92,4 +92,6 @@ fn a_debug_print_never_holds_a_panels_token() {
     for told in ["192.168.7.7", "connect", "lan_token", "token saved"] {
         assert!(printed.contains(told), "{told} in {printed}");
     }
+    let open = format!("{:?}", LanTransport::new("192.168.7.7", 0));
+    assert!(open.contains("no token"), "{open}");
 }

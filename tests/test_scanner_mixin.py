@@ -300,7 +300,7 @@ def test_cache_discovered_config_write_exception_is_caught(host, monkeypatch, tm
     )
     # Should not raise despite the config write failing.
     host._cache_discovered([{"address": "AA:11", "name": "Pixoo"}])
-    # The devices cache (a separate atomic_write_text call) still succeeded.
+    # The devices cache (a separate store_file.change call) still succeeded.
     cache_file = tmp_path / CACHE_REL
     assert json.loads(cache_file.read_text(encoding="utf-8"))[0]["address"] == "AA:11"
 
@@ -339,7 +339,7 @@ def test_persist_last_connected_exception_is_caught(host, monkeypatch):
 
 def test_update_wall_slots_save_exception_is_caught(host, monkeypatch):
     monkeypatch.setattr(
-        "divoom_gui.scanner_mixin.atomic_write_text", lambda *a, **k: (_ for _ in ()).throw(OSError("nope"))
+        "divoom_gui.store_file.atomic_write_text", lambda *a, **k: (_ for _ in ()).throw(OSError("nope"))
     )
     # Must not raise even though persisting _last_active_slots_ fails.
     host.update_wall_slots(json.dumps({"0": {"mac": "AA:BB"}}))

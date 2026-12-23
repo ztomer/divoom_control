@@ -26,7 +26,7 @@ import pytest
 sys.path.append(str(Path(__file__).parent.parent))
 sys.path.append(str(Path(__file__).parent.parent / "divoom_gui"))
 
-from divoom_gui import presets_manager
+from divoom_gui import presets_manager, store_file
 from divoom_gui.presets_manager import PresetsManagerMixin  # noqa: F401
 from tests.support.presets_manager_common import (  # noqa: F401
     Host,
@@ -88,7 +88,7 @@ def test_get_presets_file_migration_failure_is_logged_not_raised(home, monkeypat
     def _boom(*a, **k):
         raise OSError("disk full")
 
-    monkeypatch.setattr(Path, "write_text", _boom)
+    monkeypatch.setattr(presets_manager, "atomic_write_text", _boom)
 
     h = Host()
     result = h._get_presets_file()  # must not raise
@@ -276,7 +276,7 @@ def test_load_lan_devices_outer_exception_returns_empty(home, monkeypatch):
 # ── add_lan_device (lines 224-236, both any() arms) ────────────────────────
 
 
-def test_add_lan_device_corrupt_file_starts_fresh(home):
+def test_add_lan_device_starts_fresh_beside_the_kept_corrupt_file(home):
     tmp_path = home
     cfg_dir = _cfg_dir(tmp_path)
     presets_file = cfg_dir / "presets.json"
@@ -285,6 +285,7 @@ def test_add_lan_device_corrupt_file_starts_fresh(home):
     assert h.add_lan_device("1.2.3.4", 1) is True
     data = json.loads(presets_file.read_text(encoding="utf-8"))
     assert data["lan_devices"] == [{"ip": "1.2.3.4", "token": 1}]
+    assert [p.read_text(encoding="utf-8") for p in cfg_dir.glob("presets.damaged-*.json")] == ["not json"]
 
 
 def test_add_lan_device_skips_duplicate_ip(home):
@@ -313,9 +314,7 @@ def test_add_lan_device_appends_new_ip(home):
 
 
 def test_add_lan_device_exception_returns_false(home, monkeypatch):
-    monkeypatch.setattr(
-        presets_manager, "atomic_write_text", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("fail"))
-    )
+    monkeypatch.setattr(store_file, "atomic_write_text", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("fail")))
     h = Host()
     assert h.add_lan_device("1.2.3.4", 1) is False
 
@@ -323,7 +322,7 @@ def test_add_lan_device_exception_returns_false(home, monkeypatch):
 # ── delete_lan_device (lines 243-255) ──────────────────────────────────────
 
 
-def test_delete_lan_device_corrupt_file_starts_fresh(home):
+def test_delete_lan_device_starts_fresh_beside_the_kept_corrupt_file(home):
     tmp_path = home
     cfg_dir = _cfg_dir(tmp_path)
     presets_file = cfg_dir / "presets.json"
@@ -332,6 +331,7 @@ def test_delete_lan_device_corrupt_file_starts_fresh(home):
     assert h.delete_lan_device("1.2.3.4") is True
     data = json.loads(presets_file.read_text(encoding="utf-8"))
     assert data["lan_devices"] == []
+    assert [p.read_text(encoding="utf-8") for p in cfg_dir.glob("presets.damaged-*.json")] == ["not json"]
 
 
 def test_delete_lan_device_removes_matching_ip(home):
@@ -348,8 +348,6 @@ def test_delete_lan_device_removes_matching_ip(home):
 
 
 def test_delete_lan_device_exception_returns_false(home, monkeypatch):
-    monkeypatch.setattr(
-        presets_manager, "atomic_write_text", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("fail"))
-    )
+    monkeypatch.setattr(store_file, "atomic_write_text", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("fail")))
     h = Host()
     assert h.delete_lan_device("1.2.3.4") is False

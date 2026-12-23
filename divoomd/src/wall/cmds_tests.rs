@@ -4,11 +4,9 @@
 use super::*;
 
 #[test]
-fn test_topology_save_and_load() {
-    let temp_dir = tempfile::tempdir().expect("temp dir");
-    let file_path = temp_dir.path().join("test_topology.json");
-    std::env::set_var("DIVOOM_TOPOLOGY_PATH", &file_path);
-
+fn a_saved_layout_is_read_back() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("test_topology.json");
     let data = json!({
         "devices": {
             "11:22:33:44:55:01": {
@@ -22,14 +20,38 @@ fn test_topology_save_and_load() {
         "wall_linked": true,
         "rooms": ["Desk"]
     });
-
-    assert!(save_topology(&data).is_ok());
-    let loaded = load_topology();
+    assert_eq!(save_topology_at(&path, &data, None), Ok(Vec::new()));
+    let loaded = load_topology_at(&path, None);
     assert_eq!(loaded["wall_linked"], true);
-    assert_eq!(loaded["devices"]["11:22:33:44:55:01"]["name"], "Ditoo Left");
-    assert_eq!(loaded["devices"]["11:22:33:44:55:01"]["brightness"], 85);
+    assert_eq!(loaded["devices"], data["devices"]);
+    assert_eq!(loaded["rooms"], json!(["Desk", "Shelf", "Wall"]));
+}
 
-    std::env::remove_var("DIVOOM_TOPOLOGY_PATH");
+#[test]
+fn the_layouts_the_app_calls_whole() {
+    crate::store_file::tests::the_shared_shapes("topology.json", parse_layout);
+}
+
+/// A placement no device reported is refused by name on a save, and dropped
+/// from the file by a read.
+#[test]
+fn an_unreported_placement_leaves_the_file() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("topology.json");
+    let real = "f90d2cc9-420e-65f9-9e06-f9554470fced";
+    let invented = "11:22:33:44:55:01";
+    let discovered = dir.path().join("discovered_devices.json");
+    std::fs::write(&discovered, json!([{"address": real}]).to_string()).unwrap();
+    let reported = Reported::from_files(Some(&discovered), None);
+    let both = json!({"devices": {real: {"x": 1}, invented: {"x": 2}}});
+
+    let dropped = save_topology_at(&path, &both, Some(&reported));
+    assert_eq!(dropped, Ok(vec![invented.to_string()]));
+
+    save_topology_at(&path, &both, None).expect("saved whole");
+    let pruned = load_topology_at(&path, Some(&reported));
+    assert_eq!(pruned["devices"], json!({real: {"x": 1}}));
+    assert_eq!(load_topology_at(&path, None), pruned);
 }
 
 /// D.DV2: the owner's `topology.json` of 2026-10-31, read back -- the
@@ -55,7 +77,7 @@ fn the_invented_fleet_is_dropped_from_the_owners_layout() {
         "a9fccb71-3d3d-4de3-c381-0de382cdc4aa": {"room": "Shelf", "x": 681, "y": 39},
         "f90d2cc9-420e-65f9-9e06-f9554470fced": {"room": "Ethan", "x": 448, "y": 110}
     }});
-    let dropped = retain_reported(&mut top, &reported);
+    let dropped = retain_reported(&mut top, Some(&reported));
     assert_eq!(dropped.len(), 4, "{dropped:?}");
     assert!(dropped.iter().all(|d| d.starts_with("11:22:33:44:55:")));
     let devs = top["devices"].as_object().unwrap();
@@ -107,7 +129,7 @@ fn a_room_is_removed_only_by_naming_it() {
 fn an_unsaved_layout_offers_the_default_rooms() {
     let tmp = tempfile::TempDir::new().unwrap();
     let missing = tmp.path().join("never_written.json");
-    let top = load_topology_at(Some((missing, true)));
+    let top = load_topology_at(&missing, None);
     assert_eq!(top["rooms"], json!(["Desk", "Shelf", "Wall"]));
 }
 

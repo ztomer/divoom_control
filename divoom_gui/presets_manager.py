@@ -2,6 +2,7 @@ import json
 import logging
 from pathlib import Path
 import configparser
+from divoom_gui import settings_backup, store_file
 from divoom_lib import divoom_auth
 from divoom_lib.utils.atomic_io import atomic_write_text, atomic_write_config  # A1
 
@@ -19,7 +20,7 @@ class PresetsManagerMixin:
         old_path = Path(__file__).parent / "presets.json"
         if old_path.exists() and not new_path.exists():
             try:
-                new_path.write_text(old_path.read_text(encoding="utf-8"), encoding="utf-8")
+                atomic_write_text(new_path, old_path.read_text(encoding="utf-8"))
                 old_path.unlink()
                 logger.info("Migrated presets.json to ~/.config/divoom-control/")
             except Exception as e:
@@ -93,29 +94,16 @@ class PresetsManagerMixin:
                 lan_ip = cfg.get("lan", "device_ip", fallback="")
 
             presets_file = self._get_presets_file()
-            slots = {}
-            if presets_file.exists():
-                try:
-                    data = json.loads(presets_file.read_text(encoding="utf-8"))
-                    raw_slots = data.get("_last_active_slots_", {})
-                    # Drop stale/placeholder slots (null value, missing name, or
-                    # the mock "AA:BB:CC:DD:EE:FF" address) so the canvas never
-                    # shows an "undefined" device.
-                    slots = {
-                        mac: s
-                        for mac, s in (raw_slots or {}).items()
-                        if isinstance(s, dict) and s.get("name") and mac and mac != "AA:BB:CC:DD:EE:FF"
-                    }
-                except Exception:
-                    pass
-
-            devices_cache_file = Path.home() / ".config" / "divoom-control" / "discovered_devices.json"
-            cached_devices = []
-            if devices_cache_file.exists():
-                try:
-                    cached_devices = json.loads(devices_cache_file.read_text(encoding="utf-8"))
-                except Exception:
-                    pass
+            raw_slots = store_file.load(presets_file).get("_last_active_slots_")
+            # Drop stale/placeholder slots (null value, missing name, or the
+            # mock "AA:BB:CC:DD:EE:FF" address) so the canvas never shows an
+            # "undefined" device.
+            slots = {
+                mac: s
+                for mac, s in (raw_slots if isinstance(raw_slots, dict) else {}).items()
+                if isinstance(s, dict) and s.get("name") and mac and mac != "AA:BB:CC:DD:EE:FF"
+            }
+            cached_devices = store_file.load(presets_file.with_name("discovered_devices.json"))
 
             cloud_connected = False
             cloud_email = ""
@@ -165,14 +153,7 @@ class PresetsManagerMixin:
         thing that needs it is the connect (`ScannerMixin._lan_token_for`)."""
         logger.info("GUI Action: Loading LAN devices...")
         try:
-            presets_file = self._get_presets_file()
-            devices = []
-            if presets_file.exists():
-                try:
-                    presets = json.loads(presets_file.read_text(encoding="utf-8"))
-                    devices = presets.get("lan_devices", [])
-                except Exception:
-                    pass
+            devices = store_file.load(self._get_presets_file()).get("lan_devices") or []
             return json.dumps([{"ip": d.get("ip"), "token_saved": bool(d.get("token"))} for d in devices])
         except Exception as e:
             logger.error(f"Failed to load LAN devices: {e}")
@@ -181,18 +162,14 @@ class PresetsManagerMixin:
     def add_lan_device(self, ip: str, token: int) -> bool:
         logger.info(f"GUI Action: Adding LAN device ip={ip} ({'token given' if token else 'no token'})...")
         try:
-            presets_file = self._get_presets_file()
-            presets = {}
-            if presets_file.exists():
-                try:
-                    presets = json.loads(presets_file.read_text(encoding="utf-8"))
-                except Exception:
-                    pass
-            devices = presets.get("lan_devices", [])
-            if not any(d.get("ip") == ip for d in devices):
-                devices.append({"ip": ip, "token": token})
-            presets["lan_devices"] = devices
-            atomic_write_text(presets_file, json.dumps(presets, indent=2))
+
+            def add(presets: dict) -> dict:
+                devices = presets.get("lan_devices") or []
+                if not any(d.get("ip") == ip for d in devices):
+                    devices.append({"ip": ip, "token": token})
+                return {**presets, "lan_devices": devices}
+
+            store_file.change(self._get_presets_file(), add)
             return True
         except Exception as e:
             logger.error(f"Failed to add LAN device: {e}")
@@ -201,21 +178,21 @@ class PresetsManagerMixin:
     def delete_lan_device(self, ip: str) -> bool:
         logger.info(f"GUI Action: Deleting LAN device ip={ip}...")
         try:
-            presets_file = self._get_presets_file()
-            presets = {}
-            if presets_file.exists():
-                try:
-                    presets = json.loads(presets_file.read_text(encoding="utf-8"))
-                except Exception:
-                    pass
-            devices = presets.get("lan_devices", [])
-            devices = [d for d in devices if d.get("ip") != ip]
-            presets["lan_devices"] = devices
-            atomic_write_text(presets_file, json.dumps(presets, indent=2))
+
+            def delete(presets: dict) -> dict:
+                devices = presets.get("lan_devices") or []
+                return {**presets, "lan_devices": [d for d in devices if d.get("ip") != ip]}
+
+            store_file.change(self._get_presets_file(), delete)
             return True
         except Exception as e:
             logger.error(f"Failed to delete LAN device: {e}")
             return False
+
+    def store_notes(self) -> str:
+        """What the Backup card says about the settings files: a damaged one
+        that was kept, or one that cannot be read. Empty when all is well."""
+        return json.dumps(store_file.notes(self._get_presets_file().parent))
 
     def export_settings_dialog(self) -> bool:
         logger.info("Opening save file dialog for settings export...")
@@ -246,47 +223,7 @@ class PresetsManagerMixin:
     def _export_settings_to_path(self, path: str) -> bool:
         logger.info(f"Exporting settings to {path}...")
         try:
-            config_dir = Path.home() / ".config" / "divoom-control"
-            data = {}
-
-            # 1. presets.json
-            presets_file = config_dir / "presets.json"
-            if presets_file.exists():
-                try:
-                    data["presets"] = json.loads(presets_file.read_text(encoding="utf-8"))
-                except Exception as e:
-                    logger.warning(f"Failed to read presets.json for export: {e}")
-
-            # 2. config.ini
-            config_file = config_dir / "config.ini"
-            if config_file.exists():
-                data["config_ini"] = config_file.read_text(encoding="utf-8")
-
-            # 3. alarms.json
-            alarms_file = config_dir / "alarms.json"
-            if alarms_file.exists():
-                try:
-                    data["alarms"] = json.loads(alarms_file.read_text(encoding="utf-8"))
-                except Exception as e:
-                    logger.warning(f"Failed to read alarms.json for export: {e}")
-
-            # 4. hotchannel.json
-            hotchannel_file = config_dir / "hotchannel.json"
-            if hotchannel_file.exists():
-                try:
-                    data["hotchannel"] = json.loads(hotchannel_file.read_text(encoding="utf-8"))
-                except Exception as e:
-                    logger.warning(f"Failed to read hotchannel.json for export: {e}")
-
-            # 5. notification_routing.json
-            routing_file = config_dir / "notification_routing.json"
-            if routing_file.exists():
-                try:
-                    data["notification_routing"] = json.loads(routing_file.read_text(encoding="utf-8"))
-                except Exception as e:
-                    logger.warning(f"Failed to read notification_routing.json for export: {e}")
-
-            atomic_write_text(Path(path), json.dumps(data, indent=2))
+            settings_backup.export_to(Path(path), Path.home() / ".config" / "divoom-control")
             logger.info("Export completed successfully.")
             return True
         except Exception as e:
@@ -320,32 +257,7 @@ class PresetsManagerMixin:
     def _import_settings_from_path(self, path: str) -> bool:
         logger.info(f"Importing settings from {path}...")
         try:
-            backup_data = json.loads(Path(path).read_text(encoding="utf-8"))
-            config_dir = Path.home() / ".config" / "divoom-control"
-            config_dir.mkdir(parents=True, exist_ok=True)
-
-            # Restore presets.json
-            if "presets" in backup_data:
-                atomic_write_text(config_dir / "presets.json", json.dumps(backup_data["presets"], indent=2))
-
-            # Restore config.ini (holds the cloud password → 0600)
-            if "config_ini" in backup_data:
-                atomic_write_text(config_dir / "config.ini", backup_data["config_ini"], mode=0o600)
-
-            # Restore alarms.json
-            if "alarms" in backup_data:
-                atomic_write_text(config_dir / "alarms.json", json.dumps(backup_data["alarms"], indent=2))
-
-            # Restore hotchannel.json
-            if "hotchannel" in backup_data:
-                atomic_write_text(config_dir / "hotchannel.json", json.dumps(backup_data["hotchannel"], indent=2))
-
-            # Restore notification_routing.json
-            if "notification_routing" in backup_data:
-                atomic_write_text(
-                    config_dir / "notification_routing.json", json.dumps(backup_data["notification_routing"], indent=2)
-                )
-
+            settings_backup.import_from(Path(path), Path.home() / ".config" / "divoom-control")
             logger.info("Import completed successfully.")
             return True
         except Exception as e:

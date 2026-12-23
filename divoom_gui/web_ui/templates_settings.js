@@ -276,6 +276,8 @@ window.DivoomTemplates.settings = `                <!-- R15 §1+§7: tab chrome 
                                         Import from File...
                                     </button>
                                 </div>
+                                <!-- A damaged settings file that was kept (DV.DAMAGEDSTORES) -->
+                                <p id="store-notes" hidden style="font-size:11px; white-space:pre-line; overflow-wrap:anywhere; user-select:text;"></p>
                             </div>
                         </div>
                     </div>

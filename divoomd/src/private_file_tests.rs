@@ -69,3 +69,25 @@ fn a_refused_write_says_why_and_leaves_no_copy() {
     assert!(why.contains("config.ini"), "{why}");
     assert_eq!(names_in(dir.path()), ["config.ini"]);
 }
+
+/// Each step that comes before the write names the file or the folder.
+#[test]
+fn a_place_nothing_can_be_created_in_is_named() {
+    let dir = tempfile::tempdir().expect("dir");
+    let why = |path: &Path| write_private(path, "the secret").expect_err("refused");
+    assert_eq!(why(Path::new("/")), "/ names no directory");
+
+    let file = dir.path().join("a-file");
+    std::fs::write(&file, "").expect("plant");
+    let below = why(&file.join("config.ini"));
+    assert!(below.starts_with("cannot make the directory"), "{below}");
+
+    let closed = dir.path().join("closed");
+    std::fs::create_dir(&closed).expect("plant");
+    let allow = |mode| std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(mode));
+    allow(0o500).expect("close it");
+    let refused = why(&closed.join("config.ini"));
+    allow(0o700).expect("open it");
+    assert!(refused.contains("closed/config.ini"), "{refused}");
+    assert!(refused.contains("Permission denied"), "{refused}");
+}

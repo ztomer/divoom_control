@@ -386,6 +386,7 @@ document.addEventListener("DOMContentLoaded", () => {
                             window.loadLanDevices();
                         } else {
                             window.showToast("Failed to add Wi-Fi device", "error");
+                            window.loadStoreNotes();
                             if (probeResult) { probeResult.textContent = "Could not register device."; probeResult.className = "lan-probe-result error"; }
                         }
                     });
@@ -457,6 +458,20 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
 
+    // A settings file that was damaged and kept, or that cannot be read: its
+    // name and what became of it, for as long as that is so.
+    window.loadStoreNotes = function() {
+        const line = document.getElementById("store-notes");
+        const api = window.pywebview && window.pywebview.api;
+        if (!line || !api || !api.store_notes) return;
+        api.store_notes().then(json => {
+            const notes = JSON.parse(json);
+            line.textContent = notes.join("\n");
+            line.hidden = notes.length === 0;
+        });
+    };
+
     // Initializers on mount after small delays
     setTimeout(window.loadLanDevices, 1200);
+    setTimeout(window.loadStoreNotes, 1200);
 });

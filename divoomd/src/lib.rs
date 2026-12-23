@@ -159,6 +159,7 @@ pub mod socket_path;
 pub mod socket_server;
 pub mod spp;
 pub mod spp_bridge_protocol;
+pub mod store_file;
 pub mod subscriptions;
 pub mod sync_artwork;
 #[cfg(test)]

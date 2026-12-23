@@ -115,11 +115,8 @@ pub fn record_fetch(classify: i64, address: &str, files: &[FetchedFile]) -> Resu
     runs.insert(0, run);
     runs.truncate(KEEP_RUNS);
 
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
     let text = serde_json::to_string_pretty(&json!({"runs": runs})).map_err(|e| e.to_string())?;
-    std::fs::write(&path, text + "\n").map_err(|e| e.to_string())
+    crate::private_file::write_private(&path, &(text + "\n"))
 }
 
 /// The recorded runs, newest first.

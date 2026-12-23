@@ -1,0 +1,42 @@
+{
+  "about": "What each store may hold: [text of the file, whether it is whole]. The app (tests/test_store_file.py) and the daemon (the tests of links.rs, wall/cmds.rs and reported_panels.rs) run the same cases: a file one of them writes and the other calls damaged would be put aside at every start.",
+  "links.json": [
+    ["{}", true],
+    ["{\"links\": [], \"wall\": null}", true],
+    ["{\"links\": [{\"id\": \"a\", \"args\": {\"lan_token\": 5}}], \"wall\": {\"slots\": {}, \"cell_size\": 16}}", true],
+    ["{\"links\": [{\"id\": \"a\", \"args\": null}], \"later\": 1}", true],
+    ["[]", false],
+    ["null", false],
+    ["{\"links\": null}", false],
+    ["{\"links\": [1]}", false],
+    ["{\"links\": [{\"id\": \"a\"}]}", false],
+    ["{\"links\": [{\"id\": 1, \"args\": {}}]}", false],
+    ["{\"wall\": {}}", false],
+    ["{\"wall\": {\"slots\": {}, \"cell_size\": 1.5}}", false],
+    ["{\"wall\": {\"slots\": [], \"cell_size\": 16}}", false],
+    ["{\"wall\": {\"slots\": {}, \"cell_size\": true}}", false],
+    ["{\"x\": NaN}", false],
+    ["{\"x\": 1", false],
+    ["", false]
+  ],
+  "topology.json": [
+    ["{}", true],
+    ["{\"devices\": {\"a\": {\"x\": 1}}, \"rooms\": [\"Den\"], \"wall_linked\": true}", true],
+    ["{\"devices\": null}", false],
+    ["{\"devices\": []}", false],
+    ["{\"rooms\": {}}", false],
+    ["{\"rooms\": null}", false],
+    ["[]", false],
+    ["{} {}", false],
+    ["", false]
+  ],
+  "discovered_devices.json": [
+    ["[]", true],
+    ["[{\"address\": \"a\"}, {}]", true],
+    ["{}", false],
+    ["[1]", false],
+    ["[null]", false],
+    ["[{}", false],
+    ["", false]
+  ]
+}

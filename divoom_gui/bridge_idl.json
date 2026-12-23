@@ -119,6 +119,7 @@
   "stop_mcp_server",
   "stop_notification_listener",
   "stop_sleep",
+  "store_notes",
   "switch_channel",
   "sync_now",
   "sync_time",

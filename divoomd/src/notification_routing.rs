@@ -87,9 +87,6 @@ pub fn load_routing_rules() -> Vec<(String, u8)> {
 /// When the rules file cannot be written.
 pub fn save_routing_rules(rules: &[(String, u8)]) -> Result<(), String> {
     let p = get_routing_path();
-    if let Some(parent) = p.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
     let mut sorted = rules.to_vec();
     sorted.sort_by(|a, b| a.0.cmp(&b.0));
 
@@ -100,8 +97,7 @@ pub fn save_routing_rules(rules: &[(String, u8)]) -> Result<(), String> {
             .collect(),
     );
     let serialized = serde_json::to_string_pretty(&json_val).map_err(|e| e.to_string())? + "\n";
-    std::fs::write(&p, serialized).map_err(|e| e.to_string())?;
-    Ok(())
+    crate::private_file::write_private(&p, &serialized)
 }
 
 #[must_use]

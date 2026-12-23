@@ -118,7 +118,7 @@ def test_export_settings_to_path_corrupt_optional_files_are_skipped(home, tmp_pa
 
 def test_export_settings_to_path_exception_returns_false(home, monkeypatch, tmp_path):
     monkeypatch.setattr(
-        presets_manager, "atomic_write_text", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("fail"))
+        "divoom_gui.settings_backup.atomic_write_text", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("fail"))
     )
     h = Host()
     assert h._export_settings_to_path(str(tmp_path / "x.json")) is False

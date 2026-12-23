@@ -5,7 +5,7 @@ import logging
 import base64
 import threading
 from pathlib import Path
-from divoom_gui import gallery_assets
+from divoom_gui import gallery_assets, store_file
 from divoom_lib.utils.atomic_io import atomic_write_config, atomic_write_text
 
 logger = logging.getLogger("divoom_gui")
@@ -286,13 +286,8 @@ class GallerySyncMixin(GalleryHotApiMixin):
                 }
             )
 
-        try:
-            cache = Path.home() / ".config" / "divoom-control" / "discovered_devices.json"
-            if cache.exists():
-                for d in json.loads(cache.read_text(encoding="utf-8")):
-                    add(d.get("address"), d.get("name"))
-        except Exception:
-            pass
+        for d in store_file.load(Path.home() / ".config" / "divoom-control" / "discovered_devices.json"):
+            add(d.get("address"), d.get("name"))
         for mac, slot in (getattr(self, "wall_slots", {}) or {}).items():
             add(mac, (slot or {}).get("name"))
         for addr in registered:
