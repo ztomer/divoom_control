@@ -24,11 +24,9 @@ source "${GOH_DIR:-$HOME/Projects/gates_of_heck}/lib/worker_share.sh"
 
 python3 tools/camoufox_installed.py --install || die "the browser suites need the pinned camoufox build (above)"
 
-suites=()
-while IFS= read -r f; do suites+=("$f"); done < <(grep -l playwright tests/test_*.py)
-[ "${#suites[@]}" -gt 0 ] || die "no browser suites found (tests/test_*.py importing playwright)"
-
 workers="${DIVOOM_BROWSER_WORKERS:-$(goh_workers)}"
-info "browser e2e: ${#suites[@]} suites, --run-browser, -n ${workers}"
-python3 -m pytest -q -p no:cacheprovider --run-browser -n "$workers" "${suites[@]}"
+# --browser-only keeps the tests that open a browser (tests/support/browser_selection.py);
+# the others run in scripts/py_ci.sh. No test kept is pytest's exit 5, so an empty run is red.
+info "browser e2e: the tests that open a browser, -n ${workers}"
+python3 -m pytest tests -q -p no:cacheprovider --browser-only -n "$workers"
 ok "browser suites green"

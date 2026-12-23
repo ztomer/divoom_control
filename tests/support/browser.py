@@ -92,6 +92,7 @@ import time
 
 import pytest
 
+from tests.support import browser_selection
 from tests.support.browser_launch import launch_async, launch_blocking
 from tests.support.browser_shared import shared_browser
 from tests.support.browser_options import launch_options_for
@@ -143,6 +144,7 @@ def require_browser(*, opted_in: bool = False) -> None:
     opted in by being run. Per call, never a write to :data:`RUN_BROWSER`.
     """
     if not (RUN_BROWSER or opted_in):
+        browser_selection.refuse_unselected()
         pytest.skip("launches a real browser; run with --run-browser")
     pytest.importorskip("playwright.async_api")
     pytest.importorskip("camoufox.utils")
@@ -171,7 +173,6 @@ def launch_sync(p):
     """Sync-API counterpart of :func:`launch`.
 
     Drop-in for ``p.chromium.launch(headless=True)`` under ``sync_playwright()``.
-    Two suites (wall-canvas drag, the live-widgets diagnostic) use the sync API.
 
     The guard lives HERE, not only at each call site. R66 asked all 15 e2e
     modules to call ``require_browser()``; 13 did. The two that did not were

@@ -102,9 +102,20 @@ def test_any_other_failure_is_named_and_never_relaunched(mode, text):
     assert "cause not classified" in str(info.value) and text.splitlines()[0] in str(info.value)
 
 
-def test_both_launch_seams_go_through_the_outcome():
+@pytest.mark.parametrize("mode", ["async", "sync"])
+def test_both_launch_seams_go_through_the_outcome(mode, monkeypatch):
     """The one seam every suite launches through must not call the engine bare."""
-    import inspect
+    monkeypatch.setattr(browser, "RUN_BROWSER", True)
+    monkeypatch.setattr(browser, "launch_options_for", lambda **_: {})
+    start = _Starts(CRASHED)
 
-    assert "launch_async(" in inspect.getsource(browser.launch)
-    assert "launch_blocking(" in inspect.getsource(browser.launch_sync)
+    class _Playwright:
+        class firefox:
+            launch = staticmethod(_async(start) if mode == "async" else start)
+
+    with pytest.raises(bl.BrowserLaunchFailed):
+        if mode == "async":
+            asyncio.run(browser.launch(_Playwright, opted_in=True))
+        else:
+            browser.launch_sync(_Playwright)
+    assert start.calls == 1

@@ -20,9 +20,6 @@ Measured 2026-11-01 under 8 spinners: 2 of 32 launches drew such a window and
 both moved; the other 30 never did. The fix is at the one launch seam
 (``tests/support/browser_options.py``): a fixed window, on a screen big
 enough to hold it, larger than every viewport any suite asks for.
-
-Imports playwright, so scripts/browser_e2e.sh collects it with the other
-browser suites.
 """
 
 from __future__ import annotations

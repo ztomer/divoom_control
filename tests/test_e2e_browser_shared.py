@@ -95,7 +95,7 @@ def _reaches_the_seam() -> set[str]:
 def test_every_module_that_reaches_the_seam_is_a_browser_suite():
     """The class gate under the session loop: every module that can get a
     browser through the seam -- directly or through a helper -- is one
-    ``runs_on_session_loop`` (and scripts/browser_e2e.sh) picks."""
+    ``runs_on_session_loop`` picks."""
     import types
 
     reach = _reaches_the_seam()

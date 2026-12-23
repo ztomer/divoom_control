@@ -56,6 +56,11 @@ def test_the_run_takes_the_gate_share(tmp_path: Path) -> None:
     assert "-n 3" in out, out
 
 
+def test_the_run_holds_only_the_tests_that_open_a_browser(tmp_path: Path) -> None:
+    _, calls = _run(tmp_path, {"GOH_GATE_WORKERS": "3"})
+    assert ["--browser-only" in c.split() for c in calls] == [True], calls
+
+
 def test_the_caller_still_sets_the_count(tmp_path: Path) -> None:
     _, calls = _run(tmp_path, {"GOH_GATE_WORKERS": "3", "DIVOOM_BROWSER_WORKERS": "0"})
     assert [_workers(c) for c in calls] == ["0"], calls

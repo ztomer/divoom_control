@@ -356,7 +356,6 @@
   "tests/test_launchers.py": 1,
   "tests/test_lifecycle_keep_alive.py": 2,
   "tests/test_lifecycle_mixin.py": 1,
-  "tests/test_live_widgets_diagnostic.py": 5,
   "tests/test_macos_notifications.py": 8,
   "tests/test_macos_notifications_r61.py": 9,
   "tests/test_mcp_delegation.py": 2,

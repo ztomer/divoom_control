@@ -55,11 +55,10 @@ class SharedBrowserWrongLoop(RuntimeError):
 def runs_on_session_loop(module) -> bool:
     """Does this test module drive a browser?
 
-    Judged from its source -- it mentions ``playwright`` -- which is also how
-    ``scripts/browser_e2e.sh`` picks the browser suites, so the two cannot
-    disagree about which files are browser suites. (Judging by what the module
-    imported missed the suites that reach ``launch`` through another suite's
-    helper.) A module this misses fails loudly, never quietly: its launch is
+    Judged from its source: it mentions ``playwright``. (Judging by what the
+    module imported missed the suites that reach ``launch`` through another
+    suite's helper. Which single TESTS open a browser is
+    ``browser_selection.py``'s question.) A module this misses fails loudly, never quietly: its launch is
     :class:`SharedBrowserWrongLoop`."""
     path = getattr(module, "__file__", None)
     if not path:

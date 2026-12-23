@@ -5,9 +5,6 @@ networked test browser spent 2.7-6.0 s of every goto on the internet and, under
 load, crossed goto's 30 s cap -- 8 to 17 Page.goto timeouts per eight-wide run
 at load 100-160, different tests each time (2026-10-19, P1.13). The fix lives at
 the one launch seam (tests/support/browser.py -> browser_options.py).
-
-Imports playwright, so scripts/browser_e2e.sh collects it with the other
-browser suites.
 """
 
 from __future__ import annotations

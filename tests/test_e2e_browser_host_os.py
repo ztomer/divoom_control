@@ -10,8 +10,7 @@ suites in one process, so a whole CI run drew once: the browser step took
 58-91 min on a Windows draw and 13-23 min on a macOS one, the same 278 tests.
 
 The fix is at the one launch seam (``tests/support/browser_options.py``):
-the fingerprint's OS is the host's. Imports playwright, so
-scripts/browser_e2e.sh collects it with the other browser suites.
+the fingerprint's OS is the host's.
 """
 
 from __future__ import annotations

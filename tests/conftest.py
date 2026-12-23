@@ -165,6 +165,14 @@ def pytest_addoption(parser):
     )
     _add_option_once(
         parser,
+        "--browser-only",
+        action="store_true",
+        default=False,
+        help="Run ONLY the tests that open a browser (implies --run-browser): what "
+        "scripts/browser_e2e.sh runs. The rest run in scripts/py_ci.sh.",
+    )
+    _add_option_once(
+        parser,
         "--run-cloud",
         action="store_true",
         default=False,
@@ -180,6 +188,8 @@ def pytest_configure(config):
     # happened to share a file with a browser one.
     from tests.support import browser as browser_support
 
+    if config.getoption("--browser-only"):
+        config.option.run_browser = True
     browser_support.RUN_BROWSER = bool(config.getoption("--run-browser"))
 
     # Every page and context the suites open gets the house's navigation
@@ -206,7 +216,10 @@ def pytest_collection_modifyitems(config, items):
     # event loop, so their async tests run on the session loop
     # (tests/support/browser_shared.py). `append=False`: ahead of the plain
     # `asyncio` marker auto mode adds, which would otherwise win.
-    from tests.support import browser_shared
+    from tests.support import browser_selection, browser_shared
+
+    if config.getoption("--browser-only"):
+        browser_selection.keep_browser_tests(config, items)
 
     for item in items:
         if inspect.iscoroutinefunction(getattr(item, "obj", None)) and browser_shared.runs_on_session_loop(item.module):
@@ -219,6 +232,13 @@ def pytest_collection_modifyitems(config, items):
     for item in items:
         if item.module.__name__.split(".")[-1] in HARDWARE_TEST_MODULES:
             item.add_marker(skip_hw)
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_setup(item):
+    from tests.support import browser_selection
+
+    browser_selection.current = item
 
 
 # R61: harness gate for a suspected cross-test hazard (a reproducible-only-under
