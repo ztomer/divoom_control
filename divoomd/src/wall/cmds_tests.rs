@@ -5,9 +5,8 @@ use super::*;
 
 #[test]
 fn test_topology_save_and_load() {
-    let temp_dir = std::env::temp_dir().join("divoom_test_topology");
-    let _ = std::fs::create_dir_all(&temp_dir);
-    let file_path = temp_dir.join("test_topology.json");
+    let temp_dir = tempfile::tempdir().expect("temp dir");
+    let file_path = temp_dir.path().join("test_topology.json");
     std::env::set_var("DIVOOM_TOPOLOGY_PATH", &file_path);
 
     let data = json!({
@@ -30,7 +29,6 @@ fn test_topology_save_and_load() {
     assert_eq!(loaded["devices"]["11:22:33:44:55:01"]["name"], "Ditoo Left");
     assert_eq!(loaded["devices"]["11:22:33:44:55:01"]["brightness"], 85);
 
-    let _ = std::fs::remove_file(&file_path);
     std::env::remove_var("DIVOOM_TOPOLOGY_PATH");
 }
 

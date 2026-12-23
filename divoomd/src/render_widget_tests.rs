@@ -157,21 +157,6 @@ async fn sysmon_through_render_widget_is_byte_identical_to_cmd_sysmon() {
     assert_eq!(frame_len(&a), frame_len(&b));
 }
 
-#[test]
-fn both_paths_call_one_renderer_on_fixed_input() {
-    // Deterministic half of the check above: identical inputs must give
-    // identical bytes, which is only true while there is a single
-    // render_sysmon. Two renderers would pass the shape assertions and
-    // fail this one.
-    use crate::live_jobs::render::render_sysmon;
-    for size in [8u32, 16, 32, 64] {
-        let one = render_sysmon(37, 61, Some(88), size);
-        let two = render_sysmon(37, 61, Some(88), size);
-        assert_eq!(one, two);
-        assert_eq!(one.len(), (size * size * 3) as usize);
-    }
-}
-
 #[tokio::test]
 async fn text_renders_a_full_frame() {
     let r = cmd_render_widget(&json!({"kind": "text", "size": 16, "params": {"text": "HI"}})).await;

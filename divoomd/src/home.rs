@@ -70,15 +70,26 @@ pub fn is_cargo_test_binary(exe: &Path) -> bool {
     in_deps || in_out
 }
 
+/// The throwaway home this process made, when it made one.
+static THROWAWAY: OnceLock<PathBuf> = OnceLock::new();
+
 fn throwaway_home() -> &'static PathBuf {
-    static HOME: OnceLock<PathBuf> = OnceLock::new();
-    HOME.get_or_init(|| {
+    THROWAWAY.get_or_init(|| {
         let dir = std::env::temp_dir().join(format!("divoomd-test-home-{}", std::process::id()));
         // A stale one from a recycled pid holds another run's state.
         std::fs::remove_dir_all(&dir).ok();
         std::fs::create_dir_all(&dir).ok();
+        // A static is never dropped, so the process removes its home as it
+        // exits; without this every test binary left one behind.
+        // SAFETY: the handler is a plain `extern "C"` function that lives for
+        // the whole program and does not unwind.
+        unsafe { libc::atexit(remove_throwaway_home) };
         dir
     })
+}
+
+extern "C" fn remove_throwaway_home() {
+    let _ = THROWAWAY.get().map(std::fs::remove_dir_all);
 }
 
 #[cfg(test)]
@@ -139,6 +150,39 @@ mod tests {
         }
         assert!(spawns > 0, "the scan found no daemon spawn to check");
         assert!(bare.is_empty(), "a spawned daemon inherits HOME: {bare:?}");
+    }
+
+    /// This test binary, asked for the one test that makes the throwaway
+    /// home, leaves its temp directory as it found it.
+    #[test]
+    fn a_finished_test_process_leaves_no_home_behind() {
+        let tmp = tempfile::tempdir().expect("a temp dir");
+        let out = std::process::Command::new(std::env::current_exe().expect("this binary"))
+            .args([
+                "--exact",
+                "home::tests::a_foreign_home_is_replaced",
+                "--nocapture",
+            ])
+            .env("TMPDIR", tmp.path())
+            .env("HOME", env!("CARGO_MANIFEST_DIR"))
+            .output()
+            .expect("run this test binary");
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success(), "{said}");
+        let made = format!("made {}", tmp.path().join("divoomd-test-home-").display());
+        assert!(said.contains(&made), "no throwaway home was made: {said}");
+        let left: Vec<_> = std::fs::read_dir(tmp.path())
+            .expect("read the temp dir")
+            .flatten()
+            .collect();
+        assert!(left.is_empty(), "left behind: {left:?}");
+    }
+
+    #[test]
+    fn a_foreign_home_is_replaced() {
+        let home = home().expect("HOME is set");
+        assert!(home.starts_with(std::env::temp_dir()), "{}", home.display());
+        println!("made {}", home.display());
     }
 
     #[test]

@@ -350,7 +350,10 @@ mod tests {
     /// of lock the daemon does.
     fn test_lock(tag: &str) -> StartupLock {
         let p = tmp_path(&format!("lock_{tag}"));
-        StartupLock::hold(std::fs::File::create(p).expect("lock file"))
+        let file = std::fs::File::create(&p).expect("lock file");
+        // The lock is the open descriptor's, so the name is not needed.
+        std::fs::remove_file(&p).expect("unlink the lock file");
+        StartupLock::hold(file)
     }
 
     #[test]

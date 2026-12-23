@@ -26,9 +26,8 @@ fn screen<'a>(reply: &'a Value, mac: &str) -> &'a Value {
 
 #[tokio::test]
 async fn every_screen_carries_its_size_link_and_place() {
-    let dir = std::env::temp_dir().join(format!("divoomd_screens_{}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("temp dir");
-    let layout = dir.join("topology.json");
+    let dir = tempfile::tempdir().expect("temp dir");
+    let layout = dir.path().join("topology.json");
     std::fs::write(
         &layout,
         json!({
@@ -80,6 +79,4 @@ async fn every_screen_carries_its_size_link_and_place() {
         "an unseen panel's size is unknown: {absent}"
     );
     assert_eq!(absent["room"], "Den", "{absent}");
-
-    let _ = std::fs::remove_file(&layout);
 }

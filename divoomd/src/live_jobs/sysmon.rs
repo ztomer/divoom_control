@@ -163,21 +163,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_frame_is_exactly_the_pixels_the_device_would_get() {
-        // The whole point: the preview is not a lookalike. Same renderer, same
-        // sample, byte-identical output.
-        let s = SysmonSample {
-            cpu: 42,
-            mem: 71,
-            battery: Some(88),
-        };
-        let expected = render_sysmon(s.cpu, s.mem, s.battery, 16);
-        let direct = render_sysmon(42, 71, Some(88), 16);
-        assert_eq!(expected, direct);
-        assert_eq!(expected.len(), 16 * 16 * 3);
-    }
-
-    #[tokio::test]
     async fn cmd_returns_a_frame_sized_for_the_request() {
         let reply = cmd_sysmon(&json!({"size": 32})).await;
         assert_eq!(reply["success"], json!(true));

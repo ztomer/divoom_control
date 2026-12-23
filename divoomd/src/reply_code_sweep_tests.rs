@@ -28,7 +28,7 @@ pub mod tests {
     /// Commands the sweep does not send, each with what sending it would
     /// touch. Everything else in `COMMAND_ARGS` is driven; the source scan in
     /// `reply_shape_scan_tests` covers these handlers' replies.
-    pub const NOT_DRIVEN: &[(&str, &str)] = &[
+    const NOT_DRIVEN: &[(&str, &str)] = &[
         ("scan", "the Bluetooth radio"),
         ("sync_artwork", "the Divoom cloud"),
         ("get_animated_preview", "the Divoom cloud"),
@@ -81,33 +81,50 @@ pub mod tests {
     }
 
     #[derive(Default)]
-    struct Findings {
+    pub struct Findings {
         sent: usize,
         bad: Vec<String>,
     }
 
     impl Findings {
-        async fn ask(&mut self, d: &Daemon, command: &str, args: Value) {
-            let reply = d
-                .handle(make_request(command, Some(args.clone()), None))
-                .await;
+        /// Send one request and judge its reply. The daemon's own wire check
+        /// panics on an uncoded failure in a debug build, so the request runs
+        /// as a task: its panic is one finding, and the sweep goes on.
+        async fn ask(&mut self, d: &Arc<Daemon>, command: &str, args: Value) {
+            let d = Arc::clone(d);
+            let request = make_request(command, Some(args.clone()), None);
+            let reply = tokio::spawn(async move { d.handle(request).await }).await;
             self.sent += 1;
-            if let Some(why) = uncoded(&reply) {
-                self.bad.push(format!("{command} {args} -> {why}: {reply}"));
+            match reply {
+                Ok(reply) => {
+                    if let Some(why) = uncoded(&reply) {
+                        self.bad.push(format!("{command} {args} -> {why}: {reply}"));
+                    }
+                }
+                Err(e) => self.bad.push(format!("{command} {args} -> {e}")),
             }
         }
 
-        fn assert_clean(mut self, floor: usize) {
-            assert!(self.sent >= floor, "sent only {} requests", self.sent);
+        /// What is wrong with the replies, or `None` when at least `floor`
+        /// requests were sent and every reply keeps the contract.
+        pub fn fault(mut self, floor: usize) -> Option<String> {
+            if self.sent < floor {
+                return Some(format!("sent only {} requests", self.sent));
+            }
             self.bad.sort();
             self.bad.dedup();
-            assert!(
-                self.bad.is_empty(),
-                "{} of {} replies break the code contract:\n{}",
-                self.bad.len(),
-                self.sent,
-                self.bad.join("\n")
-            );
+            (!self.bad.is_empty()).then(|| {
+                format!(
+                    "{} of {} replies break the code contract:\n{}",
+                    self.bad.len(),
+                    self.sent,
+                    self.bad.join("\n")
+                )
+            })
+        }
+
+        fn assert_clean(self, floor: usize) {
+            assert_eq!(self.fault(floor), None);
         }
     }
 
@@ -136,7 +153,7 @@ pub mod tests {
         Value::Object(base)
     }
 
-    pub fn variants(command: &str, required: &[Required]) -> Vec<Value> {
+    fn variants(command: &str, required: &[Required]) -> Vec<Value> {
         if command == "connect" {
             // Any real mac or address reaches the radio or the network.
             return vec![json!({}), json!({"mock": true, "mac": "SWEEP_B"})];
@@ -160,13 +177,13 @@ pub mod tests {
         out
     }
 
-    pub fn daemon() -> Arc<Daemon> {
+    fn daemon() -> Arc<Daemon> {
         let d = Arc::new(Daemon::new());
         d.initialize_self_weak(Arc::downgrade(&d));
         d
     }
 
-    pub async fn with_panel(failing: bool) -> Arc<Daemon> {
+    async fn with_panel(failing: bool) -> Arc<Daemon> {
         let d = daemon();
         let r = d
             .handle(make_request(
@@ -220,8 +237,11 @@ pub mod tests {
         assert!(stale.is_empty(), "NOT_DRIVEN names no command: {stale:?}");
     }
 
-    #[tokio::test]
-    async fn no_command_fails_without_a_code() {
+    /// Drive every command the sweep may send, each argument variant at a
+    /// daemon with no panel, a linked panel and a failing one. The one caller
+    /// is `home_isolation_tests`, which judges the replies and the owner's home
+    /// on the same requests.
+    pub async fn sweep_every_command() -> Findings {
         let mut f = Findings::default();
         for (command, required) in COMMAND_ARGS {
             if NOT_DRIVEN.iter().any(|(c, _)| c == command) {
@@ -230,15 +250,13 @@ pub mod tests {
             for args in variants(command, required) {
                 // A fresh daemon per request: one command's effect (a
                 // disconnect, a shutdown) must not hide another's paths.
-                let (bare, linked, failing) =
-                    (daemon(), with_panel(false).await, with_panel(true).await);
-                f.ask(&bare, command, args.clone()).await;
-                f.ask(&linked, command, args.clone()).await;
-                f.ask(&failing, command, args).await;
+                for d in [daemon(), with_panel(false).await, with_panel(true).await] {
+                    f.ask(&d, command, args.clone()).await;
+                }
             }
         }
         f.ask(&daemon(), "frobnicate", json!({})).await;
-        f.assert_clean(300);
+        f
     }
 
     fn call_variants(method: &str) -> Vec<Value> {

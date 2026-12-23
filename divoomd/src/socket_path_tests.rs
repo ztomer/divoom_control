@@ -33,6 +33,7 @@ fn a_deep_base_still_binds() {
     let got = acquire(&s).expect("a fitting path binds");
     drop(got);
     let _ = std::fs::remove_file(&s);
+    let _ = std::fs::remove_file(format!("{s}.lock"));
 }
 
 #[test]

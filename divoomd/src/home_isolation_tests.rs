@@ -8,23 +8,22 @@
 //!
 //! This test plants an owner-like home -- outside the temp directory, where
 //! a real one lives, with a `topology.json` that the migration rewrites --
-//! points HOME at it, drives every command the sweep drives, and fails on
-//! any change under it. It also watches the HOME the test process started
-//! with, read-only, so a regression that reaches the real owner's directory
-//! is reported against it by name.
+//! points HOME at it, runs the reply-code sweep, and fails on any change
+//! under it. It also watches the HOME the test process started with,
+//! read-only, so a regression that reaches the real owner's directory is
+//! reported against it by name. The same requests answer the sweep's own
+//! question (every failure carries a `code`), so they are sent once and both
+//! findings are reported together.
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
     use std::path::{Path, PathBuf};
     use std::time::SystemTime;
 
     use serde_json::json;
 
-    use crate::command_args::COMMAND_ARGS;
-    use crate::protocol::make_request;
-    use crate::reply_code_sweep_tests::tests::{daemon, variants, with_panel, NOT_DRIVEN};
-    use crate::socket_server::Handler;
+    use crate::reply_code_sweep_tests::tests::sweep_every_command;
 
     type Snapshot = BTreeMap<PathBuf, (Option<SystemTime>, Vec<u8>)>;
 
@@ -51,10 +50,19 @@ mod tests {
         out
     }
 
+    /// A planted home, removed when the test ends, pass or fail.
+    struct OwnerHome(PathBuf);
+
+    impl Drop for OwnerHome {
+        fn drop(&mut self) {
+            std::fs::remove_dir_all(&self.0).ok();
+        }
+    }
+
     /// A home where a real one lives: NOT under the temp directory (the test
     /// binary's own build directory), holding a layout the topology
     /// migration rewrites on read.
-    fn owner_like_home() -> PathBuf {
+    fn owner_like_home() -> OwnerHome {
         let exe = std::env::current_exe().expect("the test binary has a path");
         let home = exe
             .parent()
@@ -68,11 +76,21 @@ mod tests {
             "rooms": ["Desk"]
         });
         std::fs::write(conf.join("topology.json"), layout.to_string()).expect("plant topology");
-        home
+        OwnerHome(home)
+    }
+
+    /// Every path whose entry differs between the two snapshots.
+    fn changed(before: &Snapshot, after: &Snapshot) -> BTreeSet<PathBuf> {
+        before
+            .keys()
+            .chain(after.keys())
+            .filter(|p| before.get(*p) != after.get(*p))
+            .cloned()
+            .collect()
     }
 
     #[tokio::test]
-    async fn a_sweep_of_every_command_leaves_the_owners_home_alone() {
+    async fn every_command_codes_its_failures_and_leaves_the_owners_home_alone() {
         let _lock = crate::cloud::TEST_MUTEX
             .get_or_init(|| tokio::sync::Mutex::new(()))
             .lock()
@@ -84,47 +102,29 @@ mod tests {
         let real_before = real_conf.as_deref().map(snapshot);
 
         let owner = owner_like_home();
-        let before = snapshot(&owner);
-        std::env::set_var("HOME", &owner);
+        let before = snapshot(&owner.0);
+        std::env::set_var("HOME", &owner.0);
 
-        let mut sent = 0usize;
-        for (command, required) in COMMAND_ARGS {
-            if NOT_DRIVEN.iter().any(|(c, _)| c == command) {
-                continue;
-            }
-            for args in variants(command, required) {
-                for d in [daemon(), with_panel(false).await, with_panel(true).await] {
-                    d.handle(make_request(command, Some(args.clone()), None))
-                        .await;
-                    sent += 1;
-                }
-            }
-        }
+        let replies = sweep_every_command().await;
 
         match &started {
             Some(h) => std::env::set_var("HOME", h),
             None => std::env::remove_var("HOME"),
         }
-        let after = snapshot(&owner);
-        let real_after = real_conf.as_deref().map(snapshot);
-        std::fs::remove_dir_all(&owner).ok();
 
-        assert!(sent > 300, "the sweep sent only {sent} requests");
-        let changed: Vec<String> = before
-            .keys()
-            .chain(after.keys())
-            .filter(|p| before.get(*p) != after.get(*p))
-            .map(|p| p.display().to_string())
-            .collect::<std::collections::BTreeSet<_>>()
-            .into_iter()
-            .collect();
-        assert!(
-            changed.is_empty(),
-            "a cargo test wrote under the owner's HOME: {changed:?}"
-        );
-        assert_eq!(
-            real_before, real_after,
-            "a cargo test changed the real {real_conf:?}"
-        );
+        let mut faults: Vec<String> = replies.fault(300).into_iter().collect();
+        let written = changed(&before, &snapshot(&owner.0));
+        if !written.is_empty() {
+            faults.push(format!(
+                "a cargo test wrote under the owner's HOME: {written:?}"
+            ));
+        }
+        if let (Some(conf), Some(real_before)) = (&real_conf, &real_before) {
+            let written = changed(real_before, &snapshot(conf));
+            if !written.is_empty() {
+                faults.push(format!("a cargo test changed the real {written:?}"));
+            }
+        }
+        assert!(faults.is_empty(), "{}", faults.join("\n"));
     }
 }

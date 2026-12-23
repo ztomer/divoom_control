@@ -28,13 +28,30 @@ const READ_TIMEOUT: Duration = Duration::from_secs(30);
 /// binary before the move. The port is checked against it tool by tool.
 const V042_TOOLS: &str = include_str!("fixtures/mcp_tools_list_v0.42.json");
 
-fn scratch(name: &str) -> PathBuf {
+/// A test's own directory, removed when the test ends, pass or fail.
+struct Scratch(PathBuf);
+
+impl std::ops::Deref for Scratch {
+    type Target = Path;
+
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        std::fs::remove_dir_all(&self.0).ok();
+    }
+}
+
+fn scratch(name: &str) -> Scratch {
     // A unix socket path is capped at 104 bytes on macOS, whatever TMPDIR is.
     let dir =
         divoomd::socket_path::scratch_socket_dir(&format!("dvmcp-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("scratch dir");
-    dir
+    Scratch(dir)
 }
 
 /// A daemon that answers every request with `reply` and records the requests.
