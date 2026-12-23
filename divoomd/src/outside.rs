@@ -15,8 +15,8 @@
 //! A test that needs an answer puts a stand-in in place of the server
 //! (`outside_tests::FakeServer`).
 //!
-//! Not covered: a program a test starts. The only one is `divoomd mcp`, which
-//! speaks to a daemon's socket and builds no request of its own.
+//! Not covered: another program a test starts. The only one is `divoomd mcp`,
+//! which speaks to a daemon's socket and builds no request of its own.
 
 /// A server outside this machine that the daemon calls by a fixed address.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,7 +32,7 @@ pub enum Server {
 }
 
 impl Server {
-    const fn address(self) -> &'static str {
+    pub(crate) const fn address(self) -> &'static str {
         match self {
             Self::Cloud => "https://appin.divoom-gz.com",
             Self::Files => "https://fin.divoom-gz.com",

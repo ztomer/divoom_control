@@ -145,6 +145,14 @@ mod tests {
             assert!(is_refused(outside, true), "{outside}");
             assert!(!is_refused(outside, false), "the product asks {outside}");
         }
+        for server in [
+            Server::Cloud,
+            Server::Files,
+            Server::Weather,
+            Server::Quotes,
+        ] {
+            assert!(is_refused(server.address(), true), "{server:?}");
+        }
     }
 
     #[test]

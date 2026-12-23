@@ -459,6 +459,16 @@ pub fn extract_gif_from_magic_43(data: &[u8]) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::outside::Server;
+    use crate::outside_tests::FakeServer;
+
+    #[tokio::test]
+    async fn a_gallery_file_is_downloaded_by_its_id() {
+        let files = FakeServer::start(Server::Files, |path| path.into()).await;
+        let got = download(&reqwest::Client::new(), "group1/a.bin", "a").await;
+        assert_eq!(got, Ok(b"\"group1/a.bin\"".to_vec()));
+        assert_eq!(files.take_requests(), ["group1/a.bin"]);
+    }
 
     #[test]
     fn a_magic_43_container_hands_back_its_gif() {

@@ -104,3 +104,28 @@ fn sha1_matches_the_rfc_3174_vectors() {
         "84983e441c3bd26ebaae4aa1f95129e5e54670f1"
     );
 }
+
+/// A hot file is fetched by its id and kept only when its digest is the one
+/// the manifest gave.
+#[tokio::test]
+async fn a_hot_file_is_kept_only_with_the_manifests_digest() {
+    use crate::outside::Server;
+    let files = crate::outside_tests::FakeServer::start(Server::Files, |path| path.into()).await;
+    let body = b"\"hot/x.bin\"".to_vec();
+    let mut file = HotFile {
+        vendor_id: 1,
+        file_id: "hot/x.bin".into(),
+        version: 5,
+        sha1: super::sha1_digest_hex(&body),
+        body: Vec::new(),
+    };
+    let client = reqwest::Client::new();
+    assert!(super::download_hot_file(&client, &mut file).await);
+    assert_eq!(file.body, body);
+    assert_eq!(files.take_requests(), ["hot/x.bin"]);
+
+    file.sha1 = "another file's digest".into();
+    file.body.clear();
+    assert!(!super::download_hot_file(&client, &mut file).await);
+    assert_eq!(file.body, [0u8; 0]);
+}

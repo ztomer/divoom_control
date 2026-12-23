@@ -115,6 +115,8 @@ pub mod notification_routing;
 pub mod now_playing;
 pub mod outside;
 #[cfg(test)]
+mod outside_requests_tests;
+#[cfg(test)]
 mod outside_tests;
 pub mod owner_alert;
 pub mod packets;
