@@ -10,6 +10,10 @@
 //! tests are the wire-level proof: a link the daemon took is in the saved
 //! list, a NEW daemon reads that list and links the panel again, and a panel
 //! the user dropped is not in it.
+//!
+//! The restore waits 2 s for the client that started the daemon. Where a test
+//! replays a list, tokio's clock is paused: it steps over that wait. Nothing
+//! here uses a socket, so no real event can race the clock.
 
 use divoomd::daemon::Daemon;
 use divoomd::links;
@@ -39,7 +43,7 @@ fn saved_list(dir: &std::path::Path) -> serde_json::Value {
     serde_json::from_str(&text).expect("the list is not JSON")
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_panel_the_daemon_held_is_linked_again_after_a_restart() {
     let dir = tempfile::tempdir().expect("temp dir");
 
@@ -103,7 +107,7 @@ async fn a_panel_the_user_dropped_does_not_come_back() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn the_wall_comes_back_after_a_restart() {
     let dir = tempfile::tempdir().expect("temp dir");
 

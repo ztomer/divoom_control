@@ -44,6 +44,15 @@ impl Handler for Bus {
 
 const UPDATES: u64 = 400;
 
+/// The next event, which may be neither a hole nor a goodbye; `None` when the
+/// server stays silent or has hung up.
+async fn caught_up_event(slow: &mut UnixStream) -> Option<Value> {
+    let ev = next_line(slow, Duration::from_secs(10)).await?;
+    assert_ne!(ev["type"], "lagged", "a hole, not the latest state: {ev}");
+    assert_ne!(ev["type"], "resubscribe", "dropped instead of caught up");
+    Some(ev)
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_stalled_reader_catches_up_to_the_latest_value_of_every_key() {
     let path = divoomd::socket_path::scratch_socket_path(&format!(
@@ -80,31 +89,31 @@ async fn a_stalled_reader_catches_up_to_the_latest_value_of_every_key() {
         let _ = bus.send(json!({ "type": "selection", "mac": "A", "n": n }));
         tokio::task::yield_now().await;
     }
-    tokio::time::sleep(Duration::from_millis(500)).await;
 
-    // Now read everything there is. The last value seen per key must be the
-    // newest one published, and nothing may say there was a hole.
+    // Now read until every key has shown the newest value published. Nothing
+    // on the way may say there was a hole. (The ring holds 32 events and the
+    // stall was 1200, so the pump is behind whenever it runs next.)
+    let newest = UPDATES - 1;
+    let keys = ["status|A", "status|B", "selection|A"];
     let mut last: HashMap<String, u64> = HashMap::new();
-    while let Some(ev) = next_line(&mut slow, Duration::from_millis(1500)).await {
-        assert_ne!(ev["type"], "lagged", "a hole, not the latest state: {ev}");
-        assert_ne!(ev["type"], "resubscribe", "dropped instead of caught up");
-        if let Some(n) = ev["n"].as_u64() {
-            last.insert(Events::key(&ev), n);
-        }
-    }
-    for key in ["status|A", "status|B", "selection|A"] {
-        assert_eq!(
-            last.get(key),
-            Some(&(UPDATES - 1)),
-            "{key} did not end on its latest value: {last:?}"
-        );
+    while !keys.iter().all(|key| last.get(*key) == Some(&newest)) {
+        let ev = caught_up_event(&mut slow)
+            .await
+            .unwrap_or_else(|| panic!("silent before every key was at {newest}: {last:?}"));
+        last.insert(Events::key(&ev), ev["n"].as_u64().expect("a number"));
     }
 
-    // Still subscribed: a fresh update arrives.
+    // Still subscribed, and that was the END of the catching up: a fresh
+    // update arrives, with no older value of any key before it.
     let _ = bus.send(json!({ "type": "status", "mac": "A", "n": UPDATES }));
-    let ev = next_line(&mut slow, Duration::from_secs(3))
-        .await
-        .expect("disconnected instead of conflated");
-    assert_eq!(ev["n"], json!(UPDATES), "{ev}");
+    loop {
+        let ev = caught_up_event(&mut slow)
+            .await
+            .expect("disconnected instead of conflated");
+        if ev["n"] == json!(UPDATES) {
+            break;
+        }
+        assert_eq!(ev["n"], json!(newest), "went back after catching up: {ev}");
+    }
     let _ = std::fs::remove_file(&path);
 }

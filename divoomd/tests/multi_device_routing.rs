@@ -16,6 +16,28 @@ async fn transport_of(d: &Daemon, mac: &str) -> std::sync::Arc<DeviceTransport> 
         .expect("device connected")
 }
 
+/// How many whole frames the mock behind `mac` has been sent.
+async fn frames_sent(d: &Daemon, mac: &str) -> usize {
+    let DeviceTransport::Mock(ref mock) = *transport_of(d, mac).await else {
+        panic!("expected a mock transport");
+    };
+    let sent = mock.sent_commands.lock().unwrap();
+    sent.iter().filter(|(command, _)| *command == 0x8b).count()
+}
+
+/// Wait until `mac` has been sent more than `seen` frames; false when none
+/// came within several of the job's 5 s ticks.
+async fn a_frame_after(d: &Daemon, mac: &str, seen: usize) -> bool {
+    let next = async {
+        while frames_sent(d, mac).await <= seen {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(20), next)
+        .await
+        .is_ok()
+}
+
 /// Connect a mock device under `mac` and assert the daemon adopted it.
 async fn connect_mock(d: &Daemon, mac: &str) {
     let conn = d
@@ -132,7 +154,9 @@ async fn test_concurrent_multi_device_routing() {
     assert_eq!(call_b_unblocked["success"], json!(true));
 }
 
-#[tokio::test]
+// The clock is paused: tokio steps over the job's 5 s between ticks. The
+// panels are mocks in this process, so no real event can race it.
+#[tokio::test(start_paused = true)]
 async fn test_live_job_persists_across_device_switch() {
     use std::sync::Arc;
     let d = Arc::new(Daemon::new());
@@ -162,6 +186,8 @@ async fn test_live_job_persists_across_device_switch() {
         ))
         .await;
     assert_eq!(job_res["success"], json!(true));
+    // The job is at work before the switch, not merely started.
+    assert!(a_frame_after(&d, "DEV_A", 0).await, "no first frame");
 
     // 3. Connect Device B (which becomes active in single-device view)
     let conn_b = d
@@ -177,25 +203,13 @@ async fn test_live_job_persists_across_device_switch() {
     assert!(d.fleet.connected("DEV_A").await.is_some());
     assert!(d.fleet.connected("DEV_B").await.is_some());
 
-    // Wait 1.5s for sysmon loop to tick on DEV_A
-    tokio::time::sleep(tokio::time::Duration::from_millis(1500)).await;
-
-    // 5. Verify DEV_A's mock transport received sysmon frames.
-    //
-    // Unconditional now, and that is the point of the cutover: this used to be
-    // wrapped in `if d.encoder().is_some()`, so on any machine without the C
-    // dylib built it asserted NOTHING and still passed green. The encoder is
-    // Rust inside the binary, so the excuse is gone and the check runs.
-    {
-        let trans_a = transport_of(&d, "DEV_A").await;
-        if let DeviceTransport::Mock(ref mock_a) = &*trans_a {
-            let sent_any = !mock_a.sent_commands.lock().unwrap().is_empty();
-            assert!(
-                sent_any,
-                "DEV_A should continue receiving live frames while DEV_B is connected"
-            );
-        }
-    }
+    // 5. DEV_A gets two frames it did not have when DEV_B connected: a job
+    // that ends after one more tick is not persisting.
+    let before = frames_sent(&d, "DEV_A").await;
+    assert!(
+        a_frame_after(&d, "DEV_A", before + 1).await,
+        "DEV_A should continue receiving live frames while DEV_B is connected"
+    );
 
     // Verify the live job is registered in d.live_jobs
     {
