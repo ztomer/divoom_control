@@ -144,9 +144,9 @@ pub async fn cmd_get_topology(daemon: &Daemon, _req: &Request) -> Value {
 
 /// Every panel the daemon knows or the saved layout places, one entry each
 /// (P4.2): the device entry `device_status` uses (link state, model, pixels,
-/// features) plus its saved `x`/`y`/`room`. A placed panel the daemon has
-/// never linked is listed too, `connected: false` and its size `null` --
-/// unknown, not assumed 16.
+/// features) plus its saved `x`/`y`/`room`. A placed panel that is off is
+/// listed too, `connected: false`, as the panel record knows it; one nothing
+/// ever heard has the size `null` -- unknown, not assumed 16.
 async fn screens(daemon: &Daemon, top: &Value) -> Vec<Value> {
     let placed = top.get("devices").and_then(Value::as_object);
     let place = |entry: &mut Value, id: &str| {
@@ -176,7 +176,7 @@ async fn screens(daemon: &Daemon, top: &Value) -> Vec<Value> {
             continue;
         }
         let mut e = json!({"mac": addr, "connected": false, "selected": false});
-        crate::daemon_status::merge(&mut e, &crate::panel_model::from_name(None).fields());
+        crate::daemon_status::merge(&mut e, &daemon.panels.facts(addr, None).fields());
         place(&mut e, addr);
         out.push(e);
     }

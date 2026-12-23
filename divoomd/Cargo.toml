@@ -18,7 +18,7 @@ default = ["ble"]
 # `ble` pulls the platform BLE stack (btleplug). The protocol/transport core +
 # its tests build and run WITHOUT it (`--no-default-features`), keeping the tested
 # core hardware- and platform-free.
-ble = ["dep:btleplug", "dep:futures", "dep:uuid"]
+ble = ["dep:btleplug", "dep:futures"]
 
 [dependencies]
 libc = "0.2"
@@ -46,7 +46,8 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 color_quant = "1.1"
 btleplug = { version = "0.13", optional = true }
 futures = { version = "0.3", optional = true }
-uuid = { version = "1", optional = true }
+# A panel's own id (panels_record.rs), and the characteristics `ble` reads.
+uuid = { version = "1", features = ["v4"] }
 # `webpki-roots` is GONE and must not come back. reqwest 0.13.2 deleted that
 # optional dependency, which silently deleted the implicit feature of the same
 # name. Nothing errored: `cargo update` simply could not move reqwest past

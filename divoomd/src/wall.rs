@@ -18,7 +18,7 @@ mod previews;
 mod refusal;
 
 use bounds::WallBounds;
-pub(crate) use cmds::{cmd_get_topology, cmd_set_topology, cmd_wall_configure};
+pub(crate) use cmds::{cmd_get_topology, cmd_set_topology, cmd_wall_configure, load_topology};
 pub use outcome::{SlotOutcome, WallOutcome};
 pub use previews::Previews;
 use refusal::is_lan_id;

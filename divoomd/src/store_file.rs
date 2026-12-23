@@ -126,15 +126,23 @@ pub fn change<T: Serialize>(
 /// now may be less than what it held.
 #[must_use]
 pub fn was_damaged(path: &Path) -> bool {
+    !damaged_copies(path).is_empty()
+}
+
+/// The damaged copies of `path` kept beside it, the oldest first.
+#[must_use]
+pub fn damaged_copies(path: &Path) -> Vec<PathBuf> {
     let (Some(dir), Some(stem)) = (path.parent(), path.file_stem()) else {
-        return false;
+        return Vec::new();
     };
     let start = format!("{}.damaged-", stem.to_string_lossy());
-    std::fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .any(|entry| entry.file_name().to_string_lossy().starts_with(&start))
+    let entries = std::fs::read_dir(dir).into_iter().flatten().flatten();
+    let mut kept: Vec<PathBuf> = entries
+        .filter(|entry| entry.file_name().to_string_lossy().starts_with(&start))
+        .map(|entry| entry.path())
+        .collect();
+    kept.sort();
+    kept
 }
 
 enum Read<T> {

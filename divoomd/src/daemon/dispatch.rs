@@ -150,6 +150,7 @@ async fn get_status(daemon: &Daemon) -> Value {
         // P2.2: who holds the daemon, by kind, with ages and peer pids --
         // readable from a daemon that is filling up, without killing it.
         "connections": daemon.connections.snapshot(),
+        "panel_record": daemon.panels.status(),
     });
     if let Some(obj) = res.as_object_mut() {
         if let Some(st_obj) = status.as_object() {

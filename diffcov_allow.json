@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "file": "divoomd/src/daemon_connect.rs",
+      "text": "daemon.panels.scanned(&devices);",
+      "reason": "runs after a Bluetooth scan, which needs the radio; panels_tests.rs tests scanned() itself"
+    },
+    {
+      "file": "divoomd/src/main.rs",
+      "text": "daemon.persist_panels(divoomd::panels_store::resolve_location());",
+      "reason": "the process's own start, which no Rust test makes; tests/panels_in_a_home.rs makes the same call on a planted home"
+    }
+  ]
+}

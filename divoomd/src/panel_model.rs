@@ -185,7 +185,8 @@ pub struct Panel {
     pub pixels: Option<u32>,
     /// `"name"` (matched an advertised name), `"default"` (a name that
     /// matched nothing: the APK's 16x16 starting point, not a fact about this
-    /// panel), or `"unknown"` (no name at all, e.g. a LAN panel).
+    /// panel), `"unknown"` (no name at all, e.g. a LAN panel), or `"owner"`
+    /// (the owner said which model it is).
     pub source: &'static str,
 }
 
@@ -223,6 +224,18 @@ pub fn from_name(name: Option<&str>) -> Panel {
                 source: "name",
             },
         )
+}
+
+/// The panel of a model known by its app name, and who said so; `None` for a
+/// model the app does not have.
+#[must_use]
+pub fn of_model(model: &str, source: &'static str) -> Option<Panel> {
+    let (_, model) = NAME_PREFIXES.iter().find(|(_, m)| *m == model)?;
+    Some(Panel {
+        model: Some(model),
+        pixels: Some(pixels_of(model)),
+        source,
+    })
 }
 
 impl Panel {

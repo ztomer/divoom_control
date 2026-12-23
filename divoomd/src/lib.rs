@@ -127,6 +127,10 @@ pub mod panel_features;
 pub mod panel_id;
 pub mod panel_model;
 pub mod panel_screens;
+pub mod panels;
+pub mod panels_import;
+pub mod panels_record;
+pub mod panels_store;
 pub mod paths;
 #[cfg(test)]
 mod pixel_art_native_tests;

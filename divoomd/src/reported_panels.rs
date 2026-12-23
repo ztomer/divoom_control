@@ -41,6 +41,13 @@ fn parse_discovered(bytes: &[u8]) -> Result<Vec<Value>, String> {
     }
 }
 
+/// What the page wrote about the panels its scans found.
+pub(crate) fn found() -> Vec<Value> {
+    let path = crate::cloud::config_dir().map(|d| d.join("discovered_devices.json"));
+    let list = path.and_then(|p| store_file::load(&p, parse_discovered).good());
+    list.unwrap_or_default()
+}
+
 /// The ids real devices have reported, lowercased.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Reported {

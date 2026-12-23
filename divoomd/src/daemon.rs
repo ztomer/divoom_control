@@ -80,6 +80,8 @@ pub struct Daemon {
     pub heartbeat: Arc<crate::watchdog::Heartbeat>,
     /// The panels this daemon holds, remembered across a restart (P2.7).
     pub links: crate::links::Wanted,
+    /// Every panel the owner has, linked or not (DV.PANELREGISTRY).
+    pub panels: crate::panels::Panels,
 }
 
 impl Default for Daemon {
@@ -118,6 +120,7 @@ impl Daemon {
             connections: crate::connections::Connections::new(),
             heartbeat: crate::watchdog::Heartbeat::new(crate::watchdog::BEAT_EVERY),
             links: crate::links::Wanted::none(),
+            panels: crate::panels::Panels::default(),
         }
     }
 

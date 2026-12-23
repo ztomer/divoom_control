@@ -304,6 +304,7 @@ fn start_daemon() -> Arc<Daemon> {
     if let Some(location) = divoomd::links::resolve_location() {
         daemon.persist_links(location);
     }
+    daemon.persist_panels(divoomd::panels_store::resolve_location());
     let daemon = Arc::new(daemon);
     daemon.initialize_self_weak(Arc::downgrade(&daemon));
     // The restore reaches for the radio, and the radio is what a daemon

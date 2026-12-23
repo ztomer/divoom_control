@@ -67,20 +67,15 @@ async fn unlinked(daemon: &Daemon, only: Option<&str>) -> Vec<Value> {
         {
             continue;
         }
-        let name = link_name(&link.args);
-        // A link made without a name is size unknown (`from_name` says so).
-        let panel = crate::panel_model::from_name(Some(&name))
-            .fields()
-            .as_object()
-            .cloned()
-            .unwrap_or_default();
+        // Never named: its size is unknown, and says so.
+        let panel = daemon.panels.facts(&link.id, None).fields();
         let mut e = Map::new();
         e.insert("id".into(), json!(link.id));
-        e.insert("name".into(), json!(name));
+        e.insert("name".into(), panel["name"].clone());
         e.insert("connected".into(), json!(false));
         e.insert("selected".into(), json!(daemon.fleet.is_selected(&link.id)));
         for k in ["model", "width", "height", "model_source"] {
-            e.insert(k.into(), panel.get(k).cloned().unwrap_or(Value::Null));
+            e.insert(k.into(), panel[k].clone());
         }
         e.insert("state".into(), json!("not_linked"));
         e.insert(
@@ -106,53 +101,32 @@ async fn unlinked(daemon: &Daemon, only: Option<&str>) -> Vec<Value> {
     out
 }
 
-/// The name a remembered link was made with (`device_name`, else `name`).
-fn link_name(args: &Value) -> String {
-    ["device_name", "name"]
-        .iter()
-        .find_map(|k| args.get(*k).and_then(Value::as_str))
-        .unwrap_or_default()
-        .to_string()
-}
-
 /// A panel's name: what it calls itself, else -- offline, its transport gone
-/// -- the name the daemon remembers linking it by, so its widget never
-/// headlines a bare id.
+/// -- the one the panel record has, so its widget never headlines a bare id.
 async fn panel_name(daemon: &Daemon, d: &Device) -> String {
     let own = d.display_name().await;
-    if !own.is_empty() {
-        return own;
+    if own.is_empty() {
+        return daemon.panels.facts(&d.id, None).name;
     }
-    daemon
-        .links
-        .snapshot()
-        .await
-        .links
-        .iter()
-        .find(|l| l.id.eq_ignore_ascii_case(&d.id))
-        .map_or_else(String::new, |l| link_name(&l.args))
+    own
 }
 
 /// One panel's entry: who it is, how big, and what its screen shows.
 async fn entry(daemon: &Daemon, d: &Device, now: u64) -> Value {
     let name = panel_name(daemon, d).await;
-    let listed = daemon.device_entry(d).await;
-    let mut panel = listed.clone();
-    if listed["width"].is_null() && !name.is_empty() {
-        // An offline panel has no transport to ask: its last-known name.
-        crate::daemon_status::merge(
-            &mut panel,
-            &crate::panel_model::from_name(Some(&name)).fields(),
-        );
-    }
-    let connected = listed["connected"].as_bool() == Some(true);
+    let panel = daemon.device_entry(d).await;
+    let connected = panel["connected"].as_bool() == Some(true);
     let mut e = Map::new();
     e.insert("id".into(), json!(d.id));
     e.insert("name".into(), json!(name));
-    for k in ["connected", "selected"] {
-        e.insert(k.into(), listed[k].clone());
-    }
-    for k in ["model", "width", "height", "model_source"] {
+    for k in [
+        "connected",
+        "selected",
+        "model",
+        "width",
+        "height",
+        "model_source",
+    ] {
         e.insert(k.into(), panel[k].clone());
     }
     let screen = d.screen();

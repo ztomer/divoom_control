@@ -223,6 +223,7 @@ pub(crate) async fn cmd_scan(daemon: &Daemon, req: &Request) -> Value {
                     })
                 })
                 .collect();
+            daemon.panels.scanned(&devices);
             *daemon.last_scan.lock().await = Some((Instant::now(), devices.clone()));
             json!({"success": true, "devices": devices})
         }
@@ -247,6 +248,7 @@ async fn adopt(
     transport: DeviceTransport,
     args: &Value,
 ) -> Value {
+    daemon.panels.linked(id, args, transport.device_name());
     daemon.fleet.adopt(id, Arc::new(transport)).await;
     daemon.links.remember_link(id, args.clone()).await;
     let _ = daemon.tx.send(status_payload(true, Some(id), None));

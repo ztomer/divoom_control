@@ -59,8 +59,9 @@ impl Daemon {
             "devices": devices,
             "selected": self.fleet.selected_id(),
         });
-        if transport.is_some() {
-            merge(&mut reply, &panel_of(transport.as_deref()).fields());
+        if let (Some(device), Some(transport)) = (&target, &transport) {
+            let facts = self.facts_of(&device.id, Some(transport));
+            merge(&mut reply, &facts.what.fields());
         }
         reply
     }
@@ -68,7 +69,7 @@ impl Daemon {
 
 impl Daemon {
     /// One panel as every listing shows it: its id, link state, whether it is
-    /// the active one, and what it is (`crate::panel_model::Panel::fields`).
+    /// the active one, and what it is (`crate::panels::Facts::fields`).
     /// `device_status` and `get_topology` both build entries here, so a panel
     /// cannot be described two ways.
     pub(crate) async fn device_entry(&self, d: &crate::device::Device) -> Value {
@@ -78,7 +79,7 @@ impl Daemon {
             "selected": self.fleet.is_selected(&d.id),
         });
         let transport = d.transport().await;
-        merge(&mut e, &panel_of(transport.as_deref()).fields());
+        merge(&mut e, &self.facts_of(&d.id, transport.as_deref()).fields());
         // Whether it can be a wall slot, and why not (P6.1).
         let lan = matches!(transport.as_deref(), Some(DeviceTransport::Lan(_)));
         e["wall_refusal"] = if lan {
@@ -88,12 +89,17 @@ impl Daemon {
         };
         e
     }
-}
 
-/// The model of the panel behind `transport`. A LAN panel advertises no name,
-/// so it is `unknown` rather than guessed.
-fn panel_of(transport: Option<&DeviceTransport>) -> crate::panel_model::Panel {
-    crate::panel_model::from_name(transport.and_then(DeviceTransport::device_name).as_deref())
+    /// The panel `id`, linked by `transport` or not. A LAN panel sends out no
+    /// name, so without a record of its model it is `unknown`, not guessed.
+    pub(crate) fn facts_of(
+        &self,
+        id: &str,
+        transport: Option<&DeviceTransport>,
+    ) -> crate::panels::Facts {
+        let live = transport.and_then(DeviceTransport::device_name);
+        self.panels.facts(id, live.as_deref())
+    }
 }
 
 pub fn merge(into: &mut Value, fields: &Value) {
