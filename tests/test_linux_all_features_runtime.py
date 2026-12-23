@@ -19,6 +19,8 @@ import os
 import pathlib
 import subprocess
 
+import pytest
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "check_linux_all_features.sh"
 
@@ -99,8 +101,16 @@ def test_docker_down_starts_colima_and_stops_it_after(tmp_path):
     assert calls.index("colima start") < calls.index("colima stop")
 
 
-def test_docker_up_is_left_alone(tmp_path):
-    rc, calls, out = _run(tmp_path, up=True)
+@pytest.fixture(scope="module")
+def plain_run(tmp_path_factory: pytest.TempPathFactory) -> tuple[pathlib.Path, int, list[str], str]:
+    """One run in the everyday state: docker already up, the lint image present, no stale image.
+    The tests that read different lines of that run's log share it."""
+    box = tmp_path_factory.mktemp("plain_run")
+    return box, *_run(box, up=True, state_files={"images": "1.100.0-trixie\n"})
+
+
+def test_docker_up_is_left_alone(plain_run):
+    _, rc, calls, out = plain_run
     assert rc == 0, out
     assert not any(c.startswith("colima") for c in calls), calls
 
@@ -142,7 +152,7 @@ def test_no_docker_on_the_owners_machine_stays_red(tmp_path):
     assert "missing: docker" in out and "NOT APPLICABLE" not in out, out
 
 
-def test_the_cargo_target_dir_is_a_named_volume_not_a_host_mount(tmp_path):
+def test_the_cargo_target_dir_is_a_named_volume_not_a_host_mount(plain_run):
     """DV.LINTEXEC: 0.45.7's push went red at `Permission denied (os error 13)` executing
     /cache/target/debug/build/divoomd-9c4e6881eafa11a7/build-script-build. The target dir was a
     host directory bind-mounted through colima's virtiofs, and the linker's exec bit on that file
@@ -150,7 +160,7 @@ def test_the_cargo_target_dir_is_a_named_volume_not_a_host_mount(tmp_path):
     the gate's verdict hung on macOS-side virtiofs setattr semantics, not on the code. Cargo's
     target dir is a docker NAMED volume, which lives on the VM's own Linux filesystem, so no
     build artifact the container execs ever crosses the host mount."""
-    rc, calls, out = _run(tmp_path, up=True)
+    box, rc, calls, out = plain_run
     assert rc == 0, out
     run = next(c for c in calls if c.startswith("docker run "))
     args = run.split()
@@ -160,7 +170,7 @@ def test_the_cargo_target_dir_is_a_named_volume_not_a_host_mount(tmp_path):
     source = target[0].split(":")[0]
     assert "/" not in source, f"cargo's target dir is a host bind mount: {source}"
     assert "-e CARGO_TARGET_DIR=/cache/target" in run, run
-    assert not (tmp_path / "cache").exists(), "the gate still creates a host-side target cache"
+    assert not (box / "cache").exists(), "the gate still creates a host-side target cache"
 
 
 def test_the_image_is_made_without_the_legacy_builder(tmp_path):
@@ -200,9 +210,10 @@ def test_a_moved_base_tag_removes_the_images_it_replaced(tmp_path):
     assert not any(c.startswith("docker rmi") and "rust:latest" in c for c in calls), calls
 
 
-def test_no_stale_image_means_nothing_is_removed(tmp_path):
-    rc, calls, out = _run(tmp_path, up=True, state_files={"images": "1.100.0-trixie\n"})
+def test_no_stale_image_means_nothing_is_removed(plain_run):
+    _, rc, calls, out = plain_run
     assert rc == 0, out
+    assert any(c.startswith("docker images ") for c in calls), "the gate never looked for a stale image"
     assert not any(c.startswith("docker rmi") for c in calls), calls
 
 
