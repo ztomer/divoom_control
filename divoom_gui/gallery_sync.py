@@ -261,23 +261,26 @@ class GallerySyncMixin(GalleryHotApiMixin):
         """The devices the hot channel can reach, and whether each is on.
 
         The answer comes from the app's OWN settings (`config.ini`'s
-        `[gallery]` table) — the same table the daemon reads — so the toggle
+        `[hot_channel]` list) — the one the daemon reads — so the toggle
         says what the daemon will actually do.
         """
         from divoom_lib import settings_devices
+        from divoom_lib.panel_id import PanelId
 
-        selected = {addr for addr, _ in settings_devices.registered_devices()}
+        registered = [addr for addr, _ in settings_devices.registered_devices()]
+        selected = {PanelId.parse(addr) for addr in registered}
         seen, candidates = set(), []
 
         def add(address, name):
-            if not address or address in seen:
+            panel = PanelId.parse(address) or address
+            if not panel or panel in seen:
                 return
-            seen.add(address)
+            seen.add(panel)
             candidates.append(
                 {
                     "address": address,
                     "name": name or "Divoom Screen",
-                    "selected": address in selected,
+                    "selected": panel in selected,
                     "gallery_style": settings_devices.device_classify(address),
                     "device_name": name or "Divoom Screen",
                 }
@@ -292,7 +295,7 @@ class GallerySyncMixin(GalleryHotApiMixin):
             pass
         for mac, slot in (getattr(self, "wall_slots", {}) or {}).items():
             add(mac, (slot or {}).get("name"))
-        for addr in selected:
+        for addr in registered:
             add(addr, None)
         return json.dumps(candidates)
 
@@ -353,46 +356,15 @@ class GallerySyncMixin(GalleryHotApiMixin):
     def _gallery_config_path() -> Path:
         return Path.home() / ".config" / "divoom-control" / "config.ini"
 
-    @staticmethod
-    def _gallery_style_key(address: str) -> str:
-        return str(address or "").strip() or "default"
-
     def get_gallery_style(self, address: str = "") -> int:
-        import configparser
+        from divoom_lib import settings_devices
 
-        key = self._gallery_style_key(address)
-        try:
-            path = self._gallery_config_path()
-            if path.exists():
-                cfg = configparser.ConfigParser()
-                cfg.read(path)
-                if cfg.has_option("gallery", key):
-                    return int(cfg.get("gallery", key))
-                # Fall back to the global default style if the device has none.
-                if key != "default" and cfg.has_option("gallery", "default"):
-                    return int(cfg.get("gallery", "default"))
-        except Exception as e:
-            logger.warning(f"get_gallery_style failed: {e}")
-        return 18  # "Recommend"
+        return settings_devices.device_classify(address)
 
     def set_gallery_style(self, address: str = "", classify: int = 18) -> bool:
-        import configparser
+        from divoom_lib import settings_devices
 
-        key = self._gallery_style_key(address)
-        try:
-            path = self._gallery_config_path()
-            path.parent.mkdir(parents=True, exist_ok=True)
-            cfg = configparser.ConfigParser()
-            if path.exists():
-                cfg.read(path)
-            if "gallery" not in cfg:
-                cfg["gallery"] = {}
-            cfg["gallery"][key] = str(int(classify))
-            atomic_write_config(path, cfg, mode=0o600)  # config.ini holds creds
-            return True
-        except Exception as e:
-            logger.warning(f"set_gallery_style failed: {e}")
-            return False
+        return settings_devices.set_style(address, classify)
 
     def get_gallery_filter(self) -> str:
         """Return the current sort preference as JSON (the size is the panel's)."""

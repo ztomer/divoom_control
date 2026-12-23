@@ -76,7 +76,7 @@ OWNED_LIB = (
     "lan_transport",
     "wall",
     "hotchannel_config",
-    # The settings' `[gallery]` table — the ONE home for the hot channel's
+    # The settings' panel list and gallery styles — the ONE home for the hot channel's
     # device list. The GUI writes it; the daemon reads it. Shared state, the
     # same shape hotchannel_config was, so it is gated the same way.
     "settings_devices",
@@ -106,11 +106,12 @@ REACHES_ALLOWLIST: dict[str, str] = {
     # tools/check_hotchannel_parity.py rather than by deleting either reader.
     "divoom_gui/gallery_sync.py::hotchannel_config.load_config": "shared-state — gated by check_hotchannel_parity.py",
     "divoom_gui/gallery_sync.py::hotchannel_config.save_config": "shared-state — gated by check_hotchannel_parity.py",
-    # The settings' `[gallery]` table: the GUI writes it, the daemon reads it.
+    # The settings' panels: the GUI writes them, the daemon reads them.
     # ONE home for the device list — the same table, not a second copy.
     "divoom_gui/gallery_hot_api.py::settings_devices.registered_devices": "shared-state — one home for the fact; gated by check_hotchannel_parity.py",
     "divoom_gui/gallery_sync.py::settings_devices.device_classify": "shared-state — one home for the fact; gated by check_hotchannel_parity.py",
     "divoom_gui/gallery_sync.py::settings_devices.registered_devices": "shared-state — one home for the fact; gated by check_hotchannel_parity.py",
+    "divoom_gui/gallery_sync.py::settings_devices.set_style": "shared-state — gated by check_hotchannel_parity.py",
     "divoom_gui/gallery_sync.py::settings_devices.set_registered": "shared-state — one home for the fact; gated by check_hotchannel_parity.py",
 }
 

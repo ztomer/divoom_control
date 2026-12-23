@@ -210,7 +210,7 @@ async fn main() {
     // * `hotchannel.json`'s `enabled` says "the push is ON, and every
     //   `interval` seconds" — the app's own Auto-Sync card, the same flag
     //   the Routines card shows and writes. The devices are the app's
-    //   settings (`config.ini`'s `[gallery]` table).
+    //   settings (`config.ini`'s `[hot_channel]` list).
     //
     // The environment used to be the ONLY switch, and nothing in this repo
     // ever set it, so the loop had never run in production: "enabled" was

@@ -124,6 +124,7 @@ pub mod packets;
 mod packets_tests;
 pub mod palette_table;
 pub mod panel_features;
+pub mod panel_id;
 pub mod panel_model;
 pub mod panel_screens;
 pub mod paths;

@@ -81,8 +81,8 @@ impl Reported {
     /// Whether `id` may key the owner's stored state.
     #[must_use]
     pub fn admits(&self, id: &str) -> bool {
-        if let Some(ip) = id.strip_prefix("LAN:") {
-            return ip.parse::<std::net::IpAddr>().is_ok();
+        if id.starts_with("LAN:") {
+            return crate::panel_id::PanelId::parse(id).is_some();
         }
         !id.is_empty() && self.ids.contains(&id.to_ascii_lowercase())
     }

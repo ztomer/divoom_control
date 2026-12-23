@@ -1,4 +1,4 @@
-"""The settings' `[gallery]` table — the ONE home for the hot channel's devices.
+"""The settings' panel list and styles — the ONE home for the hot channel's devices.
 
 The loop used to keep its own list in ``hotchannel.json`` and it was EMPTY:
 the push was enabled, scheduled, and reached nobody. The app's settings
@@ -115,9 +115,11 @@ def test_registering_writes_the_table_and_keeps_the_rest(settings_file):
         is True
     )
     text = settings_file.read_text(encoding="utf-8")
-    assert "a9fccb71-3d3d-4de3-c381-0de382cdc4aa" not in text, (
-        "a device the caller SAW and no longer wants must leave the table"
+    pushed_to = text.split("[hot_channel]")[1]
+    assert "a9fccb71-3d3d-4de3-c381-0de382cdc4aa" not in pushed_to, (
+        "a device the caller SAW and no longer wants must leave the list"
     )
+    assert "a9fccb71-3d3d-4de3-c381-0de382cdc4aa = 17" in text, "the style it likes is its own"
     assert "gallery_sort = 1" in text, "the table's own settings must survive"
     assert "timeout = 120" in text, "the rest of the settings file must survive"
     assert sd.registered_devices() == [
@@ -172,32 +174,3 @@ def test_registering_can_set_the_gallery(settings_file):
         {"a9fccb71-3d3d-4de3-c381-0de382cdc4aa": 9},
     )
     assert ("a9fccb71-3d3d-4de3-c381-0de382cdc4aa", 9) in sd.registered_devices()
-
-
-def test_a_name_that_is_not_an_address_is_not_a_device():
-    assert sd.is_device_address("a9fccb71-3d3d-4de3-c381-0de382cdc4aa")
-    assert sd.is_device_address("AA:BB:CC:DD:EE:FF")
-    assert sd.is_device_address("LAN:192.168.1.50")
-    assert not sd.is_device_address("Timoo-light-4")
-    assert not sd.is_device_address("gallery_sort")
-    assert not sd.is_device_address("")
-
-
-def test_the_address_rule_is_the_same_case_for_case():
-    """The same cases the daemon's Rust side pins
-    (``divoomd/src/settings_devices.rs``): two readers of one table, so the
-    table's cases live in both."""
-    cases = [
-        ("f90d2cc9-420e-65f9-9e06-f9554470fced", True),
-        ("AA:BB:CC:DD:EE:FF", True),
-        ("AA:00:00:00:00:01", True),
-        ("LAN:192.168.1.50", True),
-        ("gallery_sort", False),
-        ("gallery_file_size", False),
-        ("default", False),
-        ("Timoo-light-4", False),
-        ("", False),
-        ("AA BB", False),
-    ]
-    for key, expected in cases:
-        assert sd.is_device_address(key) is expected, f"address rule: {key}"

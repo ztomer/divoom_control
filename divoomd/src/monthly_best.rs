@@ -10,8 +10,8 @@
 //! own per-device gallery (`device_galleries`). That list was EMPTY: the loop
 //! was enabled, it was scheduled, and it fetched nothing and pushed nothing
 //! — for 36 days, with nothing anywhere saying so. Meanwhile the app's
-//! settings already knew the devices: `config.ini`'s `[gallery]` table is
-//! keyed by device address and holds the gallery that device wants.
+//! settings already knew the devices: `config.ini` names each one
+//! and the gallery it wants.
 //!
 //! So the fact lives in ONE place. The loop reads the settings (see
 //! [`crate::settings_devices`]); `hotchannel.json` keeps only what is
@@ -204,7 +204,7 @@ pub async fn monthly_best_loop_task(daemon: Arc<Daemon>) {
         for key in &loaded.legacy_keys {
             println!(
                 "divoomd: hotchannel.json still carries '{key}' — IGNORED. The hot \
-                 channel's devices are the app's settings (config.ini [gallery]); \
+                 channel's devices are the app's settings (config.ini [hot_channel]); \
                  a stale list must not override them."
             );
         }
@@ -245,9 +245,7 @@ pub fn resolve_targets() -> (Vec<crate::settings_devices::RegisteredDevice>, Vec
         .broken
         .iter()
         .map(|(key, value)| {
-            format!(
-                "the app's settings carry a gallery entry the loop cannot resolve: {key} = {value}"
-            )
+            format!("the app's settings carry an entry the loop cannot resolve: {key} = {value}")
         })
         .collect();
     (settings.devices, failures)
@@ -285,7 +283,7 @@ pub async fn run_cycle(daemon: &Daemon) -> CycleOutcome {
 
     if devices.is_empty() {
         failures.push(
-            "the app's settings register no devices (config.ini's [gallery] table is empty) — \
+            "the app's settings register no devices (config.ini's [hot_channel] list is empty) — \
              the hot channel has nowhere to go"
                 .to_string(),
         );

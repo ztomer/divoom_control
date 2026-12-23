@@ -35,10 +35,8 @@ def test_get_sync_candidates_merges_and_dedupes_sources(tmp_path, monkeypatch):
     )
     m.wall_slots = {"AA:BB": {"name": "WallDup"}, "CC:DD": {"name": "WallOnly"}}
 
-    # The devices are the app's SETTINGS now — the `[gallery]` table in
-    # config.ini, which is where the daemon reads them from too. The table is
-    # an INI file, so a key cannot contain ':' (configparser's delimiter):
-    # the addresses that live there are the UUID-shaped ones.
+    # The devices are the app's SETTINGS now — the `[hot_channel]` list in
+    # config.ini, which is where the daemon reads them from too.
     from divoom_lib import settings_devices
 
     settings_devices.set_registered(
@@ -208,19 +206,16 @@ def test_save_hot_channel_config_swallows_exception(tmp_path, monkeypatch):
 def test_get_gallery_style_defaults_when_no_config(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     m = _Host()
-    assert m.get_gallery_style("AABB") == 18
+    assert m.get_gallery_style("AA:00:00:00:00:01") == 18
 
 
 def test_set_and_get_gallery_style_roundtrip(tmp_path, monkeypatch):
-    # NOTE: configparser's default delimiters include ":", so device
-    # addresses used as ini keys here must not contain a colon (a real
-    # MAC-address key would need sanitizing — out of scope for this test).
     monkeypatch.setenv("HOME", str(tmp_path))
     m = _Host()
-    assert m.set_gallery_style("AABB", 7) is True
-    assert m.get_gallery_style("AABB") == 7
+    assert m.set_gallery_style("AA:00:00:00:00:01", 7) is True
+    assert m.get_gallery_style("AA:00:00:00:00:01") == 7
     # A different, never-configured device with no "default" key falls back to 18.
-    assert m.get_gallery_style("ZZZZ") == 18
+    assert m.get_gallery_style("AA:00:00:00:00:02") == 18
 
 
 def test_get_gallery_style_falls_back_to_default_key(tmp_path, monkeypatch):
@@ -235,20 +230,20 @@ def test_get_gallery_style_exception_path_returns_default(tmp_path, monkeypatch)
     m = _Host()
     cfg_dir = tmp_path / ".config" / "divoom-control"
     cfg_dir.mkdir(parents=True)
-    (cfg_dir / "config.ini").write_text("[gallery]\nAABB = not-an-int\n")
-    assert m.get_gallery_style("AABB") == 18
+    (cfg_dir / "config.ini").write_text("[gallery]\naa-00-00-00-00-01 = not-an-int\n")
+    assert m.get_gallery_style("AA:00:00:00:00:01") == 18
 
 
 def test_set_gallery_style_preserves_existing_keys_and_handles_exception(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     m = _Host()
-    assert m.set_gallery_style("AABB", 1) is True
-    assert m.set_gallery_style("CCDD", 2) is True  # merges into existing [gallery] section
-    assert m.get_gallery_style("AABB") == 1
-    assert m.get_gallery_style("CCDD") == 2
+    assert m.set_gallery_style("AA:00:00:00:00:01", 1) is True
+    assert m.set_gallery_style("AA:00:00:00:00:02", 2) is True  # merges into existing [gallery] section
+    assert m.get_gallery_style("AA:00:00:00:00:01") == 1
+    assert m.get_gallery_style("AA:00:00:00:00:02") == 2
 
-    with patch("divoom_gui.gallery_sync.atomic_write_config", side_effect=OSError("disk full")):
-        assert m.set_gallery_style("EEFF", 5) is False
+    with patch("divoom_lib.utils.atomic_io.atomic_write_config", side_effect=OSError("disk full")):
+        assert m.set_gallery_style("AA:00:00:00:00:03", 5) is False
 
 
 # ───────────────────────── gallery filter persistence ─────────────────────────

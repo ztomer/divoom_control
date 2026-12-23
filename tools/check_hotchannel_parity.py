@@ -37,7 +37,7 @@ from _tui import counted, err, info, ok
 REPO = Path(__file__).resolve().parent.parent
 PY = REPO / "divoom_lib" / "hotchannel_config.py"
 RS = REPO / "divoomd" / "src" / "monthly_best.rs"
-# The settings' `[gallery]` table -- the ONE home for the device list. Both
+# The settings' panel list and its `[gallery]` styles. Both
 # sides read it, so both sides' idea of "which keys are settings, not
 # devices" has to be the same list.
 SETTINGS_PY = REPO / "divoom_lib" / "settings_devices.py"
@@ -163,6 +163,19 @@ def settings_rust_side() -> tuple[set[str], int | None]:
     return reserved, classify
 
 
+def panel_list_names() -> dict[str, tuple[str | None, str | None]]:
+    """The section and the key of the panel list, as each side spells them:
+    a daemon that looks for another name reads the older layout instead, where
+    every panel with a style is pushed to."""
+    py, rs = SETTINGS_PY.read_text(encoding="utf-8"), SETTINGS_RS.read_text(encoding="utf-8")
+    names = {}
+    for name in ("PANELS_SECTION", "PANELS_OPTION"):
+        in_py = re.search(rf'^{name} = "([^"]+)"', py, re.M)
+        in_rs = re.search(rf'^pub const {name}: &str = "([^"]+)";', rs, re.M)
+        names[name] = (in_py and in_py[1], in_rs and in_rs[1])
+    return names
+
+
 def main() -> int:
     py_fields, py_defaults, py_bounds = python_side()
     rs_fields, rs_defaults, rs_bounds = rust_side()
@@ -210,6 +223,10 @@ def main() -> int:
         )
     if py_classify != rs_classify:
         problems.append(f"the fallback gallery differs: python={py_classify!r} rust={rs_classify!r}")
+
+    for name, (in_py, in_rs) in panel_list_names().items():
+        if in_py is None or in_py != in_rs:
+            problems.append(f"the panel list's {name} differs: python={in_py!r} rust={in_rs!r}")
 
     if problems:
         err(f"[hotchannel-parity] {counted(len(problems), 'divergence')} in hotchannel.json")

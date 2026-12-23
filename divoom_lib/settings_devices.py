@@ -13,16 +13,22 @@ So the fact lives in the settings, and only in the settings. The GUI writes it
 the daemon reads it (``divoomd/src/settings_devices.rs``). There is no second
 list to fill and no second list to drift.
 
-The table's shape::
+Two facts, in two tables, because they are two choices: a panel may like a
+gallery style and take no monthly push::
 
     [gallery]
-    f90d2cc9-420e-65f9-9e06-f9554470fced = 18   <- a device and the gallery it wants
+    f90d2cc9-420e-65f9-9e06-f9554470fced = 18   <- the style a panel likes
+    lan-192.168.1.50 = 3                         <- a key can hold no ":"
     gallery_sort = 1                             <- the table's own settings
-    gallery_file_size = 1
 
-``RESERVED_KEYS`` are the table's own settings, not devices. Anything else that
-is not a device address is a FINDING: the loop cannot resolve it, and it says
-so rather than skipping it in silence.
+    [hot_channel]
+    panels = f90d2cc9-420e-65f9-9e06-f9554470fced, LAN:192.168.1.50
+
+A file with no ``panels`` is from an older version, where a ``[gallery]`` row
+meant both: its rows ARE its panels, and the first write lists them in
+``panels``. ``divoom_lib/panel_id.py`` decides what names a panel. Anything
+else in the list is a FINDING: the loop cannot resolve it, and it says so
+rather than skipping it in silence.
 """
 
 from __future__ import annotations
@@ -32,6 +38,8 @@ import logging
 import os
 from pathlib import Path
 
+from divoom_lib.panel_id import PanelId
+
 logger = logging.getLogger("divoom_gui")
 
 # The gallery a device gets when the settings name none for it: the cloud's
@@ -40,8 +48,16 @@ logger = logging.getLogger("divoom_gui")
 # `cloud_category::DEFAULT_GALLERY_CLASSIFY`.
 DEFAULT_CLASSIFY = 18
 
-# The `[gallery]` table's own keys — settings, NOT devices.
-RESERVED_KEYS = ("default", "gallery_sort", "gallery_file_size")
+# The `[gallery]` table's own keys — settings, NOT devices. `matrixwall` is the
+# style of the virtual wall, which is no panel.
+RESERVED_KEYS = ("default", "matrixwall", "gallery_sort", "gallery_file_size")
+
+# The ones that hold a style: with no panel selected, and with the wall.
+_STYLE_KEYS = ("default", "matrixwall")
+
+# Where the list of panels the hot channel pushes to is kept.
+PANELS_SECTION = "hot_channel"
+PANELS_OPTION = "panels"
 
 # The environment override, so a test can point the table somewhere else.
 CONFIG_ENV = "DIVOOM_CONTROL_CONFIG"
@@ -56,71 +72,108 @@ def config_path() -> Path:
 
 
 def _read_parser() -> configparser.ConfigParser:
-    """The settings file, parsed. Never raises."""
+    """The settings file, parsed. Raises when it cannot be: a write starts
+    from what is there, and must not save the half that could be read."""
     parser = configparser.ConfigParser()
-    path = config_path()
-    if path.exists():
-        try:
-            parser.read(path, encoding="utf-8")
-        except Exception as e:  # a broken settings file is not a crash
-            logger.warning("Could not read %s: %s", path, e)
+    parser.read(config_path(), encoding="utf-8")
     return parser
 
 
-def is_device_address(key: str) -> bool:
-    """Whether a ``[gallery]`` key names a device the daemon can connect to.
+def _read_or_empty() -> configparser.ConfigParser:
+    """The settings file for a reader. Never raises."""
+    try:
+        return _read_parser()
+    except Exception as e:  # a broken settings file is not a crash
+        logger.warning("Could not read %s: %s", config_path(), e)
+        return configparser.ConfigParser()
 
-    The table is keyed by device address: the UUID-shaped id the iOS-LE
-    protocol uses (what the daemon's scan reports), a MAC, or a ``LAN:``
-    address. Anything else is not a device.
 
-    The shape: hex digits and separators only, with at least one separator
-    (every address this estate has carries one — dashes in the UUID form,
-    colons in the MAC form) and at least four hex digits. ``gallery_sort``
-    and ``gallery_file_size`` fail on the characters alone.
+def _write(parser: configparser.ConfigParser) -> None:
+    from divoom_lib.utils.atomic_io import atomic_write_config
 
-    The same rule, in the same words, is in the daemon's
-    ``divoomd/src/settings_devices.rs``; the two are the same fact.
-    """
-    key = (key or "").strip()
-    if not key or any(ch.isspace() for ch in key):
-        return False
-    if key.upper().startswith("LAN:"):
-        parts = key[4:].split(".")
-        return len(parts) == 4 and all(p.isdigit() for p in parts)
-    hex_digits = sum(1 for ch in key if ch in "0123456789abcdefABCDEF")
-    separators = sum(1 for ch in key if ch in "-:")
-    return hex_digits >= 4 and separators >= 1 and hex_digits + separators == len(key) and len(key) <= 38
+    atomic_write_config(config_path(), parser, mode=0o600)  # config.ini holds creds
+
+
+def _panel_ids(texts) -> tuple[list[PanelId], list[str]]:
+    """The panels ``texts`` name, each once and in order, and the texts that
+    name none."""
+    panels: dict[PanelId, None] = {}
+    refused = []
+    for text in filter(None, (str(t).strip() for t in texts or [])):
+        panel = PanelId.parse(text)
+        if panel is None:
+            refused.append(text)
+        else:
+            panels[panel] = None
+    if refused:
+        logger.warning("Not a panel the hot channel can reach: %s", ", ".join(refused))
+    return list(panels), refused
+
+
+def _registered(parser: configparser.ConfigParser) -> list[PanelId]:
+    """The panels the settings push to."""
+    listed = parser.get(PANELS_SECTION, PANELS_OPTION, fallback=None)
+    if listed is not None:
+        return _panel_ids(listed.split(","))[0]
+    if not parser.has_section("gallery"):
+        return []
+    rows = (PanelId.from_key(key) for key in parser.options("gallery") if key not in RESERVED_KEYS)
+    return list(dict.fromkeys(panel for panel in rows if panel))
+
+
+def _store_registered(parser: configparser.ConfigParser, panels: list[PanelId]) -> None:
+    if not parser.has_section(PANELS_SECTION):
+        parser.add_section(PANELS_SECTION)
+    parser.set(PANELS_SECTION, PANELS_OPTION, ", ".join(map(str, panels)))
+
+
+def _style(parser: configparser.ConfigParser, key: str) -> int:
+    """The style row ``key`` names, else the table's ``default``, else the
+    cloud's own default."""
+    fallback = _classify_or(parser.get("gallery", "default", fallback=None), DEFAULT_CLASSIFY)
+    return _classify_or(parser.get("gallery", key, fallback=None), fallback)
+
+
+def _style_key(address: str) -> str | None:
+    """The ``[gallery]`` row that holds ``address``'s style: a panel's, the
+    wall's, or ``default`` when no panel is named. ``None`` for anything else."""
+    name = str(address or "").strip().lower() or "default"
+    if name in _STYLE_KEYS:
+        return name
+    panel = PanelId.parse(name)
+    return panel.key if panel else None
 
 
 def registered_devices() -> list[tuple[str, int]]:
-    """The devices the settings register, with the gallery each one wants.
-
-    A device's gallery is its own entry, else the table's ``default``, else
-    the cloud's own default.
-    """
-    parser = _read_parser()
-    if not parser.has_section("gallery"):
-        return []
-    raw = dict(parser.items("gallery"))
-    fallback = _classify_or(raw.get("default"), DEFAULT_CLASSIFY)
-    devices: list[tuple[str, int]] = []
-    for key, value in raw.items():
-        if key.lower() in RESERVED_KEYS or not is_device_address(key):
-            continue
-        devices.append((key, _classify_or(value, fallback)))
-    return devices
+    """The devices the settings register, with the gallery each one wants."""
+    parser = _read_or_empty()
+    return [(str(panel), _style(parser, panel.key)) for panel in _registered(parser)]
 
 
 def device_classify(address: str) -> int:
-    """The gallery one device wants."""
-    for registered, classify in registered_devices():
-        if registered == address:
-            return classify
-    parser = _read_parser()
-    if parser.has_section("gallery"):
-        return _classify_or(dict(parser.items("gallery")).get("default"), DEFAULT_CLASSIFY)
-    return DEFAULT_CLASSIFY
+    """The gallery one device wants, registered or not."""
+    return _style(_read_or_empty(), _style_key(address) or "default")
+
+
+def set_style(address: str, classify: int) -> bool:
+    """Remember the gallery style ``address`` likes. It registers nothing: a
+    panel taken off the hot channel stays off when its style is changed."""
+    key = _style_key(address)
+    if key is None:
+        logger.warning("No gallery style kept for %r: it names no panel", address)
+        return False
+    try:
+        parser = _read_parser()
+        # Before the row is added: in an older file a row IS a registration.
+        _store_registered(parser, _registered(parser))
+        if not parser.has_section("gallery"):
+            parser.add_section("gallery")
+        parser.set("gallery", key, str(int(classify)))
+        _write(parser)
+        return True
+    except (OSError, configparser.Error, TypeError, ValueError) as e:
+        logger.warning("Could not save the gallery style to %s: %s", config_path(), e)
+        return False
 
 
 def _classify_or(value, fallback: int) -> int:
@@ -155,39 +208,30 @@ def set_registered(addresses, galleries=None, known=None) -> bool:
     this: the fact was in two places and only one of them was ever filled in.
 
     ``galleries`` optionally carries a per-device gallery (address → id); an
-    address that already had one keeps it. The table's own settings
-    (``gallery_sort``, ``gallery_file_size``, ``default``) are preserved, and
-    the rest of the settings file is untouched.
+    address that already had one keeps it, and one taken off keeps it too: the
+    style is the panel's, not the push's. The rest of the settings file is
+    untouched.
+
+    An address that names no panel is refused, by name in the log, and the
+    others are saved. ``True`` only when every one of them was.
     """
-    from divoom_lib.utils.atomic_io import atomic_write_config
-
-    path = config_path()
-    parser = _read_parser()
-    if not parser.has_section("gallery"):
-        parser.add_section("gallery")
-
-    existing = {addr: classify for addr, classify in registered_devices()}
-    wanted = [str(a).strip() for a in (addresses or []) if str(a).strip()]
-    wanted_galleries = galleries if isinstance(galleries, dict) else {}
-    seen = [str(a).strip() for a in (known or []) if str(a).strip()]
-
-    # The table's own settings survive; the device entries are rebuilt from
-    # what the caller said, and what it did NOT see stays.
-    kept = {key: value for key, value in parser.items("gallery") if key.lower() in RESERVED_KEYS}
-    for addr, classify in existing.items():
-        if addr not in seen or addr in wanted:
-            kept[addr] = str(classify)
-
-    for address in wanted:
-        held = existing.get(address, DEFAULT_CLASSIFY)
-        kept[address] = str(_classify_or(wanted_galleries.get(address), held))
-
-    parser["gallery"] = kept
+    wanted, refused = _panel_ids(addresses)
+    seen, _ = _panel_ids(known)
+    chosen = galleries if isinstance(galleries, dict) else {}
+    styles = {PanelId.parse(address): style for address, style in chosen.items()}
 
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write_config(path, parser, mode=0o600)  # config.ini holds creds
-        return True
+        parser = _read_parser()
+        stays = [p for p in _registered(parser) if p not in seen or p in wanted]
+        _store_registered(parser, list(dict.fromkeys(stays + wanted)))
+        if not parser.has_section("gallery"):
+            parser.add_section("gallery")
+        for panel in wanted:
+            has_style = parser.has_option("gallery", panel.key)
+            held = _style(parser, panel.key) if has_style else DEFAULT_CLASSIFY
+            parser.set("gallery", panel.key, str(_classify_or(styles.get(panel), held)))
+        _write(parser)
+        return not refused
     except Exception as e:
-        logger.error("Could not write the gallery table to %s: %s", path, e)
+        logger.error("Could not write the hot channel's panels to %s: %s", config_path(), e)
         return False

@@ -1,0 +1,30 @@
+{
+  "why": "Which text names a panel, and its one spelling. Read by tests/test_panel_id.py and divoomd/src/panel_id.rs: one rule, two languages. Each row: text, canonical id (null = not a panel), its config.ini key.",
+  "cases": [
+    ["f90d2cc9-420e-65f9-9e06-f9554470fced", "f90d2cc9-420e-65f9-9e06-f9554470fced", "f90d2cc9-420e-65f9-9e06-f9554470fced"],
+    ["F90D2CC9-420E-65F9-9E06-F9554470FCED", "f90d2cc9-420e-65f9-9e06-f9554470fced", "f90d2cc9-420e-65f9-9e06-f9554470fced"],
+    ["AA:BB:CC:DD:EE:FF", "AA:BB:CC:DD:EE:FF", "aa-bb-cc-dd-ee-ff"],
+    ["aa-bb-cc-dd-ee-ff", "AA:BB:CC:DD:EE:FF", "aa-bb-cc-dd-ee-ff"],
+    [" AA:00:00:00:00:01 ", "AA:00:00:00:00:01", "aa-00-00-00-00-01"],
+    ["hci0/dev_AA_00_00_00_00_01", "hci0/dev_AA_00_00_00_00_01", "hci0/dev_aa_00_00_00_00_01"],
+    ["LAN:192.168.1.50", "LAN:192.168.1.50", "lan-192.168.1.50"],
+    ["lan:192.168.1.50", "LAN:192.168.1.50", "lan-192.168.1.50"],
+    ["LAN:", null, null],
+    ["LAN:192.168.1", null, null],
+    ["LAN:192.168.1.999", null, null],
+    ["LAN:not-an-ip", null, null],
+    ["192.168.1.50", null, null],
+    ["AA:BB", null, null],
+    ["AA:BB-CC:DD:EE:FF", null, null],
+    ["AA BB", null, null],
+    ["hci/dev_AA_00_00_00_00_01", null, null],
+    ["hci0/dev_AA_00_00_00_00", null, null],
+    ["gallery_sort", null, null],
+    ["default", null, null],
+    ["MatrixWall", null, null],
+    ["Timoo-light-4", null, null],
+    ["\u00e9\u00e9\u00e9\u00e9:", null, null],
+    ["\u0661\u0661:00:00:00:00:01", null, null],
+    ["", null, null]
+  ]
+}
