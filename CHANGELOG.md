@@ -6,6 +6,8 @@ shipped milestone (per the project planning docs).
 
 ## Unreleased
 
+## v0.48.0 — The hot channel's panel list saves whole, Wi-Fi panels included, and a panel taken off stays off
+
 - **The hot channel's panel list saves whole, and stays as set (DV.HOTCHANNELSAVE).** One Wi-Fi or MAC address in the list lost the whole save: the list was the keys of `config.ini`'s `[gallery]` table, and an INI key cannot hold a `:`. And a panel taken off came back when a gallery style was clicked, because a `[gallery]` row meant both "this panel likes style 3" and "push to this panel". The list is now its own (`[hot_channel] panels`), and `[gallery]` holds styles only; an older file's rows are read as its list until the first write. What names a panel is decided in one place on each side (`divoom_lib/panel_id.py`, `divoomd/src/panel_id.rs`, both run on `tests/fixtures/panel_ids.json`): a name that is no panel is refused by name and the rest is saved. The virtual wall's style no longer makes the scheduled push report a failure, and a settings file that cannot be read is no longer overwritten. Pinned by `tests/test_hot_channel_panel_list.py`.
 
 ## v0.47.0 — The desktop preview draws its pictures through SpaceBarKit; a display set to New keeps it; two scores typed quickly are both kept; the test suite is shorter
