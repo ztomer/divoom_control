@@ -165,7 +165,7 @@
 
         const hdr = document.createElement('div');
         hdr.className = 'stage-room-popover-header';
-        hdr.innerHTML = `<span>Devices in ${roomName}</span>`;
+        hdr.append(window.uiEl('span', '', `Devices in ${roomName}`));
         const closeBtn = document.createElement('button');
         closeBtn.type = 'button';
         closeBtn.className = 'stage-room-popover-close';

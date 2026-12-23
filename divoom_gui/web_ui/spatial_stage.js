@@ -5,6 +5,7 @@
 (function() {
     'use strict';
 
+    const el = window.uiEl;
     let stageMounted = false;
     let selectedMac = null;
     // The panel whose channel the controls were last synced to by a refresh.
@@ -124,11 +125,11 @@
     function showNoPanels(bench, ribbonChips) {
         selectedMac = null;
         syncedMac = null;
-        bench.innerHTML = `<div id="spatial-bench-empty" class="spatial-bench-empty">
-            <span>${NO_PANELS}</span>
-            <button type="button" class="glow-btn compact" id="spatial-bench-scan">Open Settings</button></div>`;
+        bench.replaceChildren(el('div', 'spatial-bench-empty', [el('span', '', NO_PANELS),
+            el('button', 'glow-btn compact', 'Open Settings', { type: 'button', id: 'spatial-bench-scan' })],
+            { id: 'spatial-bench-empty' }));
         document.getElementById('spatial-bench-scan')?.addEventListener('click', () => document.getElementById('appbar-settings-btn')?.click());
-        if (ribbonChips) ribbonChips.innerHTML = `<span class="spatial-ribbon-empty">${NO_PANELS}</span>`;
+        if (ribbonChips) ribbonChips.replaceChildren(el('span', 'spatial-ribbon-empty', NO_PANELS));
         updateInspector(null);
     }
 
@@ -144,8 +145,9 @@
         const why = st.state === 'retrying'
             ? `Still waiting for the daemon (try ${st.attempts}${st.error ? `: ${st.error}` : ''}). Retrying.`
             : 'Reading the saved arrangement from the daemon.';
-        bench.innerHTML = `<div id="spatial-bench-loading" class="spatial-bench-empty" role="status" aria-live="polite">
-            <span class="spatial-bench-loading-title">Loading the arrangement…</span><span>${why}</span></div>`;
+        bench.replaceChildren(el('div', 'spatial-bench-empty',
+            [el('span', 'spatial-bench-loading-title', 'Loading the arrangement…'), el('span', '', why)],
+            { id: 'spatial-bench-loading', role: 'status', 'aria-live': 'polite' }));
         if (ribbonChips) ribbonChips.innerHTML = '<span class="spatial-ribbon-empty">Loading the arrangement…</span>';
     }
 
@@ -227,18 +229,12 @@
             node.style.height = `${h}px`;
             node.style.zIndex = isSelected ? '20' : '10';
 
-            node.innerHTML = `
-                <div class="spatial-node-header" style="width: 100%;">
-                    <span class="spatial-node-name" title="${dev.name || spec.name}">${dev.name || spec.name}</span>
-                    ${window.jewelHtml(dev)}
-                </div>
-                <div class="spatial-node-screen" style="width: ${sw}px; height: ${sw}px; margin: auto;">
-                    <canvas id="stage-canvas-${addr}" width="${pw}" height="${ph}" 
-                        class="spatial-node-canvas" 
-                        style="width: ${sw}px; height: ${sw}px;">
-                    </canvas>
-                </div>
-            `;
+            const name = dev.name || spec.name, side = `width: ${sw}px; height: ${sw}px;`;
+            node.append(
+                el('div', 'spatial-node-header', [el('span', 'spatial-node-name', name, { title: name }), window.jewelEl(dev)],
+                    { style: 'width: 100%;' }),
+                el('div', 'spatial-node-screen', el('canvas', 'spatial-node-canvas', null,
+                    { id: `stage-canvas-${addr}`, width: pw, height: ph, style: side }), { style: `${side} margin: auto;` }));
 
             // Node Click Selection & Drag
             node.addEventListener('mousedown', (e) => {
@@ -275,7 +271,7 @@
         const chip = document.createElement('button');
         chip.type = 'button';
         chip.className = 'spatial-ribbon-chip' + (isSelected ? ' active' : '');
-        chip.innerHTML = `${window.jewelHtml(dev)} ${dev.name || 'Screen'}`;
+        chip.append(window.jewelEl(dev), ` ${dev.name || 'Screen'}`);
         chip.addEventListener('click', () => selectDevice(addr, dev));
         return chip;
     }

@@ -17,9 +17,6 @@
 (function () {
     "use strict";
 
-    const esc = (t) => String(t).replace(/[&<>"']/g, c => (
-        { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-
     /* The name the bench shows for `mac`: its wall slot's, else the panel's
        own, else the mac. */
     function benchName(mac, slots) {
@@ -43,8 +40,8 @@
         if (!res || typeof res !== "object") return "";
         const failed = res.failed || {};
         const parts = Object.keys(failed)
-            .map(mac => `${esc(benchName(mac, slots))} did not take ${what} (${esc(failed[mac])}).`)
-            .concat((res.degraded || []).map(mac => `${esc(benchName(mac, slots))} is not connected.`));
+            .map(mac => `${benchName(mac, slots)} did not take ${what} (${failed[mac]}).`)
+            .concat((res.degraded || []).map(mac => `${benchName(mac, slots)} is not connected.`));
         return parts.join(" ");
     }
 
@@ -58,7 +55,7 @@
             return true;
         }
         const named = panelsText(res, o.what || "it", o.slots);
-        const why = named || (res && typeof res === "object" && res.error ? esc(res.error) : "");
+        const why = named || (res && typeof res === "object" && res.error ? res.error : "");
         window.showToast(why ? `${o.failed}: ${why}` : o.failed, "error");
         return false;
     }

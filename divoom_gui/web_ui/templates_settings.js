@@ -44,7 +44,7 @@ window.DivoomTemplates.settings = `                <!-- R15 §1+§7: tab chrome 
                                 <div class="flex gap-10" style="margin-bottom:15px;">
                                     <div style="flex:1;">
                                         <label class="form-label label-xs">Timeout (s)</label>
-                                        <input type="number" id="scan-timeout" min="3" max="120" value="${window.SCAN_TIMEOUT_DEFAULT}" class="text-input">
+                                        <input type="number" id="scan-timeout" min="3" max="120" class="text-input">
                                     </div>
                                     <div style="flex:1;">
                                         <label class="form-label label-xs">Devices</label>

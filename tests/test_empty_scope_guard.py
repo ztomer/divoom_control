@@ -31,6 +31,7 @@ GUARDED = [
     "check_scripts.py",
     "check_applescript_launch.py",
     "check_ui_budgets.py",
+    "check_page_text.py",
 ]
 
 #: The gates that are EXCUSED instead of guarded, and why each is a different thing. Kept beside

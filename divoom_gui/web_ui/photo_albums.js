@@ -12,12 +12,10 @@ document.addEventListener("DOMContentLoaded", () => {
             listEl.innerHTML = `<div class="empty-list">No photo albums configured for this device.</div>`;
             return;
         }
-        listEl.innerHTML = albums.map(a => `
-            <div class="cloud-clock-row" data-album-id="${a.ClockId}">
-                <span class="cloud-clock-name">${a.ClockName}</span>
-                <button type="button" class="cloud-clock-apply-btn">Play</button>
-            </div>
-        `).join("");
+        listEl.replaceChildren(...albums.map(a => window.uiEl("div", "cloud-clock-row", [
+            window.uiEl("span", "cloud-clock-name", a.ClockName),
+            window.uiEl("button", "cloud-clock-apply-btn", "Play", { type: "button" }),
+        ], { "data-album-id": a.ClockId })));
     }
 
     function loadPhotoAlbums() {

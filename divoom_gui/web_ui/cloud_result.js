@@ -52,13 +52,9 @@
         const detail = (reply && reply.error) || emptyLabel || "Could not load.";
         let hint = HINTS[reply && reply.cause] || "";
         if (addsNothing(hint, detail)) hint = "";
-        el.innerHTML =
-            '<div class="empty-list cloud-problem">' +
-            '<div class="cloud-problem-reason"></div>' +
-            (hint ? '<div class="cloud-problem-hint"></div>' : "") +
-            "</div>";
-        el.querySelector(".cloud-problem-reason").textContent = detail;
-        if (hint) el.querySelector(".cloud-problem-hint").textContent = hint;
+        const lines = [window.uiEl("div", "cloud-problem-reason", detail)];
+        if (hint) lines.push(window.uiEl("div", "cloud-problem-hint", hint));
+        el.replaceChildren(window.uiEl("div", "empty-list cloud-problem", lines));
     }
 
     /* Returns the items array, or null if the reply was a failure (in which

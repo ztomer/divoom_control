@@ -60,6 +60,11 @@ document.addEventListener("DOMContentLoaded", () => {
         return styleOf(document.querySelector("#gallery-classify-tabs .cat-btn.active")?.getAttribute("data-style"));
     }
 
+    function showGalleryFault(text) {
+        galleryContainer?.replaceChildren(window.uiEl("div", "empty-list", text,
+            { style: "color:#ef4444; padding:20px; font-weight:600; text-align:center;" }));
+    }
+
     function loadGallery() {
         const classify = pickedStyle();
         const fileSort = readGallerySort();
@@ -73,9 +78,7 @@ document.addEventListener("DOMContentLoaded", () => {
                     const artworks = JSON.parse(artworksJson);
                     if (artworks.error) {
                         window.showToast(artworks.error, "error");
-                        if (galleryContainer) {
-                            galleryContainer.innerHTML = `<div class="empty-list" style="color:#ef4444; padding:20px; font-weight:600; text-align:center;"> ${artworks.error}</div>`;
-                        }
+                        showGalleryFault(artworks.error);
                         return;
                     }
                     window.DivoomState.loadedArtworks = artworks;
@@ -162,26 +165,18 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     function buildGalleryItem(art, idx) {
-        const item = document.createElement("div");
-        item.className = "gallery-item";
+        const el = window.uiEl;
         const isLoading = !art.preview_url;
         const previewSrc = art.preview_url ? art.preview_url : "assets/pixoo.png";
-        item.innerHTML = `
-                <div class="gallery-item-preview-box">
-                    <img src="${previewSrc}" class="gallery-item-preview${isLoading ? " is-loading" : ""}" alt="${art.name}">
-                </div>
-                <div class="gallery-item-info">
-                    <h5>${art.name}</h5>
-                    <span> ${art.likes}</span>
-                </div>
-            `;
-        item.dataset.idx = String(idx);
-        const img = item.querySelector(".gallery-item-preview");
-        if (img) {
-            // A cached preview file that is corrupt/unreadable will fail to
-            // load — drop the tile instead of showing a broken image.
-            img.addEventListener("error", () => removeTile(item));
-        }
+        const img = el("img", "gallery-item-preview" + (isLoading ? " is-loading" : ""), null,
+            { src: previewSrc, alt: art.name });
+        const item = el("div", "gallery-item", [
+            el("div", "gallery-item-preview-box", img),
+            el("div", "gallery-item-info", [el("h5", "", art.name), el("span", "", ` ${art.likes}`)]),
+        ], { "data-idx": idx });
+        // A cached preview file that is corrupt/unreadable will fail to
+        // load — drop the tile instead of showing a broken image.
+        img.addEventListener("error", () => removeTile(item));
 
         item.addEventListener("click", () => {
             document.querySelectorAll(".gallery-item").forEach(i => i.classList.remove("selected", "active"));
@@ -400,14 +395,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
             if (isExpired) {
                 window.showToast("Credentials expired. Reconnect in Settings -> Divoom.", "error");
-                if (galleryContainer) {
-                    galleryContainer.innerHTML = `<div class="empty-list" style="color:#ef4444; padding:20px; font-weight:600; text-align:center;">Credentials expired. Please reconnect under Settings.</div>`;
-                }
+                showGalleryFault("Credentials expired. Please reconnect under Settings.");
             } else {
                 window.showToast(`Fetch failed: ${errMsg}`, "error");
-                if (galleryContainer) {
-                    galleryContainer.innerHTML = `<div class="empty-list" style="color:#ef4444; padding:20px; font-weight:600; text-align:center;">Fetch failed: ${errMsg}</div>`;
-                }
+                showGalleryFault(`Fetch failed: ${errMsg}`);
             }
         } catch (e) {
             console.error("Failed to process gallery fetch error:", e);

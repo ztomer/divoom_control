@@ -70,16 +70,16 @@ _PAGE = r"""
 const fs = require("fs"), vm = require("vm");
 const rows = [];
 let ready;
-const el = () => ({ innerHTML: "", style: {}, addEventListener() {}, querySelector: () => el(),
-                    appendChild(row) { rows.push(row.innerHTML); } });
-const list = el();
+const list = { style: {}, addEventListener() {}, appendChild(row) { rows.push(JSON.stringify(row)); } };
+// All a row says: its texts, its attributes, and what it holds.
+const uiEl = (tag, className, content, attrs) => ({ tag, content, attrs, addEventListener() {} });
 const [js, devices] = process.argv.slice(-2);
 const window = {
-    DivoomState: {}, panelPixels: () => 64, updateDeviceSelectorDropdown() {},
+    DivoomState: {}, uiEl, panelPixels: () => 64, updateDeviceSelectorDropdown() {},
     pywebview: { api: { load_lan_devices: () => ({ then: draw => draw(devices) }) } },
 };
 const document = { getElementById: id => (id === "lan-device-list" ? list : null),
-                   createElement: el, querySelectorAll: () => [], querySelector: () => null,
+                   querySelectorAll: () => [], querySelector: () => null,
                    addEventListener: (_event, run) => { ready = run; } };
 // Nothing waits: the page's delayed first loads are not this test's subject.
 vm.runInNewContext(fs.readFileSync(js, "utf8"), { window, document, console, setTimeout() {} });
@@ -102,5 +102,5 @@ def test_the_page_says_a_token_is_saved_and_never_which():
     )
     saved, none = json.loads(done.stdout)
     assert str(TOKEN) not in saved
-    assert "<td>Token saved</td>" in saved
-    assert "<td>No token</td>" in none
+    assert '{"tag":"td","content":"Token saved"}' in saved
+    assert '{"tag":"td","content":"No token"}' in none

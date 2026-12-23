@@ -162,17 +162,20 @@ def test_toast_recorder_missing_is_an_assertion_error():
 
 # ── the real thing, against the real browser ──────────────────────────────────
 
-#: The shape `showToast` actually writes (`app_globals.js:30`): one element, its
-#: class replaced with the kind, its innerHTML replaced with the message plus an
-#: optional transport marker. Reproduced here so this file does not need the app.
+#: The shape `showToast` actually writes (`app_globals.js`): one element, its
+#: class replaced with the kind, its content replaced with the message as text plus
+#: an optional transport marker. Reproduced here so this file does not need the app.
 TOAST_PAGE = (
     "data:text/html,<div id='toast' class='toast'></div><script>"
     "window.showToast = function (message, type, transport) {"
     '  const el = document.getElementById("toast");'
     "  if (!el) return;"
     '  el.className = "toast " + (type || "success") + " show";'
-    "  el.innerHTML = message + (transport ?"
-    '    "<span class=\'toast-transport\'>" + transport + "</span>" : "");'
+    "  el.replaceChildren(message);"
+    "  if (!transport) return;"
+    '  const mark = el.appendChild(document.createElement("span"));'
+    '  mark.className = "toast-transport";'
+    "  mark.textContent = transport;"
     "};"
     "</script>"
 )

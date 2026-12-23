@@ -14,12 +14,10 @@ document.addEventListener("DOMContentLoaded", () => {
             listEl.innerHTML = `<div class="empty-list">No clock faces in this category.</div>`;
             return;
         }
-        listEl.innerHTML = faces.map(f => `
-            <div class="cloud-clock-row" data-clock-id="${f.ClockId}">
-                <span class="cloud-clock-name">${f.Name}</span>
-                <button type="button" class="cloud-clock-apply-btn">Apply</button>
-            </div>
-        `).join("");
+        listEl.replaceChildren(...faces.map(f => window.uiEl("div", "cloud-clock-row", [
+            window.uiEl("span", "cloud-clock-name", f.Name),
+            window.uiEl("button", "cloud-clock-apply-btn", "Apply", { type: "button" }),
+        ], { "data-clock-id": f.ClockId })));
     }
 
     function loadCloudClockList(dialType) {
@@ -48,17 +46,19 @@ document.addEventListener("DOMContentLoaded", () => {
     // the page's own rasterizer at the panel's diode count -- no second
     // renderer to drift.
     function renderStoreCard(face, panel) {
-        const card = document.createElement("div");
-        card.className = "clock-face-card";
+        const el = window.uiEl;
+        const card = el("div", "clock-face-card");
         card.dataset.clockId = face.clock_id;
-        card.innerHTML = `
-            <div><img class="clock-face-original" alt=""><div class="clock-face-caption">as drawn</div></div>
-            <div><img class="clock-face-device" alt=""><div class="clock-face-caption">on ${panel.name} (${panel.size}x${panel.size})</div></div>
-            <div class="clock-face-meta">
-                <span class="clock-face-name" title="${face.name || ""}">${face.name || "Clock face"}</span>
-                <span class="text-12" style="color: var(--text-muted);">${face.category || ""} · id ${face.clock_id}</span>
-                <button type="button" class="cloud-clock-apply-btn">Apply</button>
-            </div>`;
+        const picture = (className, caption) => el("div", "", [
+            el("img", className, null, { alt: "" }), el("div", "clock-face-caption", caption)]);
+        card.append(
+            picture("clock-face-original", "as drawn"),
+            picture("clock-face-device", `on ${panel.name} (${panel.size}x${panel.size})`),
+            el("div", "clock-face-meta", [
+                el("span", "clock-face-name", face.name || "Clock face", { title: face.name || "" }),
+                el("span", "text-12", `${face.category || ""} · id ${face.clock_id}`, { style: "color: var(--text-muted);" }),
+                el("button", "cloud-clock-apply-btn", "Apply", { type: "button" }),
+            ]));
         return card;
     }
 
@@ -115,7 +115,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 return;
             }
             if (types.length === 0) return;
-            typeSelect.innerHTML = types.map(t => `<option value="${t}">${t}</option>`).join("");
+            typeSelect.replaceChildren(...types.map(t => window.uiEl("option", "", t, { value: t })));
             loadCloudClockList(types[0]);
         }).catch(() => {
             window.DivoomState.cloudClockTypesLoaded = false;  // allow retry on next panel visit

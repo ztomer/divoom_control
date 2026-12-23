@@ -6,6 +6,7 @@ document.addEventListener("DOMContentLoaded", () => {
     // One weekday header row (no per-row day labels), day-cell toggles, only
     // non-empty alarms shown, +Add / Clear all / per-row remove, and IMMEDIATE
     // debounced writes (no Save button).
+    const el = window.uiEl;
     const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
     const ALARM_SLOTS = 10;
     const ALARM_WRITE_DEBOUNCE_MS = 500;   // hour-spinner clicks ≠ N BLE writes
@@ -35,8 +36,7 @@ document.addEventListener("DOMContentLoaded", () => {
         table.className = "alarms-table";
         const head = document.createElement("div");
         head.className = "alarms-table-row alarms-table-head";
-        head.innerHTML = `<span>On</span><span>Time</span>` +
-            WEEKDAYS.map(d => `<span>${d}</span>`).join("") + `<span></span>`;
+        head.append(...["On", "Time", ...WEEKDAYS, ""].map(title => el("span", "", title)));
         table.appendChild(head);
         let shown = 0;
         alarmState.forEach((a, i) => {
@@ -47,19 +47,20 @@ document.addEventListener("DOMContentLoaded", () => {
             row.dataset.index = i;
             const dayCells = WEEKDAYS.map((d, b) => {
                 const on = (a.week || 0) & (1 << b);
-                return `<button class="alarm-day-cell${on ? " active" : ""}" data-bit="${b}" title="${d}" aria-pressed="${on ? "true" : "false"}"></button>`;
-            }).join("");
-            row.innerHTML =
-                `<label class="switch alarm-switch" title="Enable">` +
-                `<input type="checkbox" class="alarm-enabled" ${a.status ? "checked" : ""}>` +
-                `<span class="slider-round"></span></label>` +
-                `<span class="alarm-time">` +
-                `<input type="number" class="alarm-hour text-input" min="0" max="23" value="${a.hour}">` +
-                `<span>:</span>` +
-                `<input type="number" class="alarm-min text-input" min="0" max="59" value="${String(a.minute).padStart(2, "0")}">` +
-                `</span>` +
-                dayCells +
-                `<button class="alarm-remove" title="Remove this alarm">×</button>`;
+                return el("button", "alarm-day-cell" + (on ? " active" : ""), null,
+                    { "data-bit": b, title: d, "aria-pressed": on ? "true" : "false" });
+            });
+            row.append(
+                el("label", "switch alarm-switch", [
+                    el("input", "alarm-enabled", null, { type: "checkbox", ...(a.status ? { checked: "" } : {}) }),
+                    el("span", "slider-round")], { title: "Enable" }),
+                el("span", "alarm-time", [
+                    el("input", "alarm-hour text-input", null, { type: "number", min: 0, max: 23, value: a.hour }),
+                    el("span", "", ":"),
+                    el("input", "alarm-min text-input", null,
+                        { type: "number", min: 0, max: 59, value: String(a.minute).padStart(2, "0") })]),
+                ...dayCells,
+                el("button", "alarm-remove", "×", { title: "Remove this alarm" }));
             table.appendChild(row);
         });
         if (!shown) {

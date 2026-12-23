@@ -149,11 +149,7 @@ document.addEventListener("DOMContentLoaded", () => {
             cell.className = "selector-cell" + (i === activeIndex ? " active" : "");
             cell.setAttribute("data-value", it.value);
             
-            if (previewMap && previewMap[it.value] !== undefined) {
-                const previewWrapper = document.createElement("div");
-                previewWrapper.innerHTML = previewMap[it.value];
-                cell.appendChild(previewWrapper.firstChild);
-            }
+            if (previewMap && previewMap[it.value]) cell.appendChild(previewMap[it.value]);
             
             const label = document.createElement("div");
             label.className = "cell-label";

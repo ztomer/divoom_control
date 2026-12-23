@@ -54,7 +54,7 @@ document.addEventListener("DOMContentLoaded", () => {
             let r;
             try { r = JSON.parse(json); } catch { r = {success: false}; }
             if (!r.success) {
-                list.innerHTML = `<div class="hot-preview-empty">${r.error || "Could not load hot manifest"}</div>`;
+                list.replaceChildren(window.uiEl("div", "hot-preview-empty", r.error || "Could not load hot manifest"));
                 setLoadState(list, "failed");
                 return;
             }
@@ -102,14 +102,13 @@ document.addEventListener("DOMContentLoaded", () => {
 
         // Tiles are image-only — the name/version live in the tooltip, so the
         // grid packs more art per row (Rams: omit the inessential).
-        list.innerHTML = items.map((item, i) => {
+        list.replaceChildren(...items.map(item => {
             const name = item.name || item.file_id;
-            return `<div class="hot-preview-item" title="${name} (v${item.version})">
-                <img class="hot-preview-thumb" src="${item.preview_url || 'assets/pixoo.png'}"
-                     alt="${name}" loading="lazy"
-                     onerror="this.src='assets/pixoo.png'">
-            </div>`;
-        }).join("");
+            const thumb = window.uiEl("img", "hot-preview-thumb", null,
+                { src: item.preview_url || "assets/pixoo.png", alt: name, loading: "lazy" });
+            thumb.addEventListener("error", () => { thumb.src = "assets/pixoo.png"; });
+            return window.uiEl("div", "hot-preview-item", thumb, { title: `${name} (v${item.version})` });
+        }));
 
         // Lazy-load animated GIF previews for all hot channel items
         // (get_animated_preview handles download + decode from CDN on first access)

@@ -6,26 +6,27 @@ document.addEventListener("DOMContentLoaded", () => {
         { value: 2, name: "With Box" }, { value: 3, name: "Analog Square" },
         { value: 4, name: "Full Screen Neg" }, { value: 5, name: "Analog Round" },
     ];
-    const CLOCK_PREVIEWS = {
-        0: `<div class="clock-preview-box digital-full">12:00</div>`,
-        1: `<div class="clock-preview-box digital-rainbow">12:00</div>`,
-        2: `<div class="clock-preview-box digital-box"><span>12:00</span></div>`,
-        3: `<div class="clock-preview-box analog-square">
+    // One picture per face, in the order of their values: fixed markup, read once.
+    const clockPreviews = document.createElement("div");
+    clockPreviews.innerHTML = `<div class="clock-preview-box digital-full">12:00</div>
+        <div class="clock-preview-box digital-rainbow">12:00</div>
+        <div class="clock-preview-box digital-box"><span>12:00</span></div>
+        <div class="clock-preview-box analog-square">
                 <svg class="mini-clock-svg" viewBox="0 0 40 40">
                     <rect x="2" y="2" width="36" height="36" rx="4" fill="none" stroke="currentColor" stroke-width="2"/>
                     <line x1="20" y1="20" x2="20" y2="10" stroke="currentColor" stroke-width="2"/>
                     <line x1="20" y1="20" x2="30" y2="20" stroke="currentColor" stroke-width="1.5"/>
                 </svg>
-            </div>`,
-        4: `<div class="clock-preview-box digital-neg">12:00</div>`,
-        5: `<div class="clock-preview-box analog-round">
+            </div>
+        <div class="clock-preview-box digital-neg">12:00</div>
+        <div class="clock-preview-box analog-round">
                 <svg class="mini-clock-svg" viewBox="0 0 40 40">
                     <circle cx="20" cy="20" r="17" fill="none" stroke="currentColor" stroke-width="2"/>
                     <line x1="20" y1="20" x2="20" y2="10" stroke="currentColor" stroke-width="2"/>
                     <line x1="20" y1="20" x2="28" y2="25" stroke="currentColor" stroke-width="1.5"/>
                 </svg>
-            </div>`
-    };
+            </div>`;
+    const CLOCK_PREVIEWS = [...clockPreviews.children];
 
     // Every control below writes the SELECTED display's settings through
     // ChannelSettings (channel_settings.js): compose at the gesture, then send,
@@ -123,14 +124,14 @@ document.addEventListener("DOMContentLoaded", () => {
         "Pink/Blue Fade", "Rainbow Polygons", "Pink/Blue Wave", "Rainbow Cross", "Rainbow Shapes"]
         .map((name, i) => ({ value: i, name }));
         
+    const iconPair = (alt, inactiveSrc, activeSrc) => window.uiEl("div", "apk-preview-container", [
+        window.uiEl("img", "apk-preview-img inactive-img", null, { src: inactiveSrc, alt }),
+        window.uiEl("img", "apk-preview-img active-img", null, { src: activeSrc, alt: `${alt} Active` })]);
     const VJ_PREVIEWS = {};
     for (let i = 0; i < 16; i++) {
         const vjIndex = i + 2; // maps python 0-15 to VJ assets index 2-17
         const assetNum = vjIndex > 16 ? 16 : vjIndex;
-        VJ_PREVIEWS[i] = `<div class="apk-preview-container">
-            <img class="apk-preview-img inactive-img" src="assets/icon_vj_${assetNum}_n3x.webp" alt="VJ ${i}">
-            <img class="apk-preview-img active-img" src="assets/icon_vj_${assetNum}_y3x.webp" alt="VJ ${i} Active">
-        </div>`;
+        VJ_PREVIEWS[i] = iconPair(`VJ ${i}`, `assets/icon_vj_${assetNum}_n3x.webp`, `assets/icon_vj_${assetNum}_y3x.webp`);
     }
 
     window.buildSelectorGrid("vj-effects-grid", VJ_EFFECTS, (v) => {
@@ -158,10 +159,7 @@ document.addEventListener("DOMContentLoaded", () => {
             activeSrc = `assets/icon_eq_unkonow_y.webp`;
         }
         
-        EQ_PREVIEWS[i] = `<div class="apk-preview-container">
-            <img class="apk-preview-img inactive-img" src="${inactiveSrc}" alt="EQ ${eqIndex}">
-            <img class="apk-preview-img active-img" src="${activeSrc}" alt="EQ ${eqIndex} Active">
-        </div>`;
+        EQ_PREVIEWS[i] = iconPair(`EQ ${eqIndex}`, inactiveSrc, activeSrc);
     }
 
     window.buildSelectorGrid("eq-visualizer-grid", EQ_PATTERNS, (v) => {
@@ -195,14 +193,14 @@ document.addEventListener("DOMContentLoaded", () => {
     // real colour, and the rest say honestly that the device draws them —
     // an honest placeholder beats an invented one (house rule: a placeholder
     // must never masquerade as the real thing).
-    const deviceEffectTile = (label) => `
-        <div class="ambient-preview device-effect" style="height:90px; border-radius:4px;">
-            <span class="ambient-preview-label">${label}</span>
-            <span class="ambient-preview-note">drawn by the device</span>
-        </div>`;
+    const deviceEffectTile = (label) => window.uiEl("div", "ambient-preview device-effect", [
+        window.uiEl("span", "ambient-preview-label", label),
+        window.uiEl("span", "ambient-preview-note", "drawn by the device"),
+    ], { style: "height:90px; border-radius:4px;" });
 
     const AMBIENT_PREVIEWS = {
-        0: `<div class="ambient-preview plain" style="background:#00ffcc; height:90px; border-radius:4px; box-shadow: 0 0 10px rgba(0,255,204,0.3);"></div>`,
+        0: window.uiEl("div", "ambient-preview plain", null,
+            { style: "background:#00ffcc; height:90px; border-radius:4px; box-shadow: 0 0 10px rgba(0,255,204,0.3);" }),
         1: deviceEffectTile("Love"),
         2: deviceEffectTile("Plants"),
         3: deviceEffectTile("Sleeping"),
@@ -400,10 +398,9 @@ document.addEventListener("DOMContentLoaded", () => {
             : _customArtCacheFiles;
         grid.innerHTML = "";
         if (!files || files.length === 0) {
-            grid.innerHTML = `<div class="empty-list" style="grid-column: 1/-1;">${
-                _customArtCacheFiles.length === 0
-                    ? "No cached gallery files. Download them in Monthly Best first!"
-                    : "No matches."}</div>`;
+            grid.append(window.uiEl("div", "empty-list", _customArtCacheFiles.length === 0
+                ? "No cached gallery files. Download them in Monthly Best first!"
+                : "No matches.", { style: "grid-column: 1/-1;" }));
             return;
         }
         files.forEach(f => {

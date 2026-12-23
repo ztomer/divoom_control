@@ -12,12 +12,11 @@ document.addEventListener("DOMContentLoaded", () => {
             listEl.innerHTML = `<div class="empty-list">No playlists in your Divoom account.</div>`;
             return;
         }
-        listEl.innerHTML = playlists.map(p => `
-            <div class="cloud-clock-row" data-play-id="${p.PlayId}">
-                <span class="cloud-clock-name">${p.Name} <span style="color:var(--text-muted);">(${p.Count ?? 0} items)</span></span>
-                <button type="button" class="cloud-clock-apply-btn">Push</button>
-            </div>
-        `).join("");
+        listEl.replaceChildren(...playlists.map(p => window.uiEl("div", "cloud-clock-row", [
+            window.uiEl("span", "cloud-clock-name", [`${p.Name} `,
+                window.uiEl("span", "", `(${p.Count ?? 0} items)`, { style: "color:var(--text-muted);" })]),
+            window.uiEl("button", "cloud-clock-apply-btn", "Push", { type: "button" }),
+        ], { "data-play-id": p.PlayId })));
     }
 
     function loadPlaylists() {

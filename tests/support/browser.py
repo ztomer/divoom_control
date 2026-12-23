@@ -285,9 +285,9 @@ TOAST_ELEMENT_ID = "toast"
 #: Records every toast the app raises, from ``document_start``, with what the
 #: element held immediately afterwards.
 #:
-#: ``showToast`` (``divoom_gui/web_ui/app_globals.js:30``) takes ``(message,
+#: ``showToast`` (``divoom_gui/web_ui/app_globals.js``) takes ``(message,
 #: type, transport)`` and writes ONE element every time — ``className = "toast
-#: <type> show"``, ``innerHTML = message + <span class="toast-transport">``,
+#: <type> show"``, its content = the message as text + ``<span class="toast-transport">``,
 #: then a 3s timer drops ``show``. It has no id, no history, and no queue, and
 #: it is the only writer of that element in the whole app. So a toast's identity
 #: is its rendered text plus its kind class plus its transport marker, and

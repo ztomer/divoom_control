@@ -28,7 +28,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     function setStatus(msg) {
-        results.innerHTML = `<div class="empty-list">${msg}</div>`;
+        results.replaceChildren(window.uiEl("div", "empty-list", msg));
     }
 
     function renderResults(cities) {
@@ -36,13 +36,12 @@ document.addEventListener("DOMContentLoaded", () => {
             setStatus("No cities found.");
             return;
         }
-        results.innerHTML = cities.map(c => {
+        results.replaceChildren(...cities.map(c => {
             // Country is often absent; don't render a bare separator for it.
             const label = [c.CityName, c.Country].filter(Boolean).join(", ");
-            return `<button type="button" class="weather-city-row"
-                        data-lat="${c.Lat}" data-lon="${c.Lon}"
-                        data-name="${label}">${label}</button>`;
-        }).join("");
+            return window.uiEl("button", "weather-city-row", label,
+                { type: "button", "data-lat": c.Lat, "data-lon": c.Lon, "data-name": label });
+        }));
     }
 
     function search(keyword) {

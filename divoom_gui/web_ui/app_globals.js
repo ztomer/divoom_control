@@ -27,12 +27,23 @@ try {
 } catch (e) { window.DivoomState.deviceActivity = {}; }
 
 // ── 2. GLOBAL UTILITY FUNCTIONS ──
+// The one way data becomes part of the page (DV.NAMEASTEXT): strangers name
+// artworks and panels, so a name goes in as text or as an attribute's value and
+// is never read as markup. `content` is a text, an element, or a list of them.
+// tools/check_page_text.py refuses the other ways.
+window.uiEl = function(tag, className, content, attrs) {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    Object.entries(attrs || {}).forEach(([name, value]) => el.setAttribute(name, value));
+    el.append(...[content ?? []].flat());
+    return el;
+};
+
 window.showToast = function(message, type = "success", transport = null) {
     const toast = document.getElementById("toast");
     if (!toast) return;
     toast.className = `toast ${type} show`;
-    const suffix = transport ? `<span class="toast-transport">${transport}</span>` : '';
-    toast.innerHTML = message + suffix;
+    toast.replaceChildren(message, ...(transport ? [window.uiEl("span", "toast-transport", transport)] : []));
     setTimeout(() => { toast.classList.remove("show"); }, 3000);
 };
 
@@ -210,11 +221,11 @@ window.jewelLabelFor = function(dev) {
     return "Linked";
 };
 
-// The jewel's markup, the one way a bench node or ribbon chip draws it.
-window.jewelHtml = function(dev) {
-    const label = window.jewelLabelFor(dev).replace(/"/g, "&quot;");
-    return `<span class="spatial-jewel ${window.jewelClassFor(dev)}" data-linked="${!!(dev && dev.daemonOwned)}"`
-        + ` role="img" aria-label="${label}" title="${label}"></span>`;
+// The jewel, the one way a bench node or ribbon chip draws it.
+window.jewelEl = function(dev) {
+    const label = window.jewelLabelFor(dev);
+    return window.uiEl("span", `spatial-jewel ${window.jewelClassFor(dev)}`, null,
+        { "data-linked": !!(dev && dev.daemonOwned), role: "img", "aria-label": label, title: label });
 };
 
 // A panel the daemon reported as its own (an `owned_devices` row or a live

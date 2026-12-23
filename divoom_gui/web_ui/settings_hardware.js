@@ -155,7 +155,11 @@ document.addEventListener("DOMContentLoaded", () => {
     // ── 3. BLUETOOTH SCREEN SCANNER UI ──
     const scanBtn = document.getElementById("scan-btn");
     const scanSpinner = document.getElementById("scan-spinner");
+    const el = window.uiEl;
     const deviceListUl = document.getElementById("device-list");
+
+    const scanTimeout = document.getElementById("scan-timeout");
+    if (scanTimeout) scanTimeout.value = window.SCAN_TIMEOUT_DEFAULT;
 
     // R42 §1: restore the persisted scan timeout/limit into the inputs —
     // they were saved on every change/scan but never read back, so the
@@ -277,24 +281,19 @@ document.addEventListener("DOMContentLoaded", () => {
                 deviceListUl.innerHTML = `<tr><td colspan="4" class="empty-list">No BLE screens found.</td></tr>`;
             } else {
                 devices.forEach(d => {
-                    const tr = document.createElement("tr");
-                    tr.style.cursor = "pointer";
                     const color = window.deviceColor(d.address);
                     // Size and speaker as the daemon reports them (P5.1); a
                     // panel it has not described yet reads as unknown.
                     const px = window.panelPixels(d.address);
                     const spk = window.panelHasSpeaker(d.address);
-                    tr.innerHTML = `
-                        <td>
-                            <div style="display:flex; align-items:center; gap:8px;">
-                                <span class="device-accent-dot" style="background:${color}; box-shadow:0 0 6px ${color}; width:8px; height:8px; border-radius:50%; display:inline-block;"></span>
-                                <span>${d.name}</span>
-                            </div>
-                        </td>
-                        <td><span class="device-mac">${d.address}</span></td>
-                        <td>${px ? `${px}x${px}` : "–"}</td>
-                        <td>${spk === null ? "–" : (spk ? "Yes" : "No")}</td>
-                    `;
+                    const dot = el("span", "device-accent-dot", null,
+                        { style: `background:${color}; box-shadow:0 0 6px ${color}; width:8px; height:8px; border-radius:50%; display:inline-block;` });
+                    const tr = el("tr", "", [
+                        el("td", "", el("div", "", [dot, el("span", "", d.name)], { style: "display:flex; align-items:center; gap:8px;" })),
+                        el("td", "", el("span", "device-mac", d.address)),
+                        el("td", "", px ? `${px}x${px}` : "–"),
+                        el("td", "", spk === null ? "–" : (spk ? "Yes" : "No")),
+                    ], { style: "cursor: pointer;" });
                     tr.addEventListener("click", () => {
                         window.connectDevice(d.name, d.address);
                     });
@@ -331,25 +330,24 @@ document.addEventListener("DOMContentLoaded", () => {
             return;
         }
         window.DivoomState.registeredLanDevices.forEach(d => {
-            const tr = document.createElement("tr");
             const px = window.panelPixels(`LAN:${d.ip}`);
-            tr.innerHTML = `
-                <td style="font-weight:600; cursor:pointer;" class="lan-connect-cell"> ${d.ip}</td>
-                <td>${d.token_saved ? "Token saved" : "No token"}</td>
-                <td>${px ? `${px}x${px}` : "–"}</td>
-                <td>—</td>
-                <td>
-                    <button class="glow-btn compact delete-lan-btn" style="margin:0; background:rgba(255, 68, 68, 0.15); border-color:#ef4444; color:#ef4444; padding: 4px 8px; font-size: 11px;" data-ip="${d.ip}">Delete</button>
-                </td>
-            `;
-            tr.querySelector(".lan-connect-cell").addEventListener("click", () => {
+            const connectCell = el("td", "lan-connect-cell", ` ${d.ip}`, { style: "font-weight:600; cursor:pointer;" });
+            const deleteBtn = el("button", "glow-btn compact delete-lan-btn", "Delete",
+                { style: "margin:0; background:rgba(255, 68, 68, 0.15); border-color:#ef4444; color:#ef4444; padding: 4px 8px; font-size: 11px;" });
+            const tr = el("tr", "", [
+                connectCell,
+                el("td", "", d.token_saved ? "Token saved" : "No token"),
+                el("td", "", px ? `${px}x${px}` : "–"),
+                el("td", "", "—"),
+                el("td", "", deleteBtn),
+            ]);
+            connectCell.addEventListener("click", () => {
                 window.connectDevice(`Local Network: ${d.ip}`, `LAN:${d.ip}`);
             });
-            tr.querySelector(".delete-lan-btn").addEventListener("click", (e) => {
+            deleteBtn.addEventListener("click", (e) => {
                 e.stopPropagation();
-                const ip = e.target.getAttribute("data-ip");
                 if (window.pywebview && window.pywebview.api) {
-                    window.pywebview.api.delete_lan_device(ip)
+                    window.pywebview.api.delete_lan_device(d.ip)
                         .then(ok => {
                             if (ok) {
                                 window.showToast("Deleted Wi-Fi device", "success");

@@ -15,12 +15,10 @@ document.addEventListener("DOMContentLoaded", () => {
             listEl.innerHTML = `<div class="empty-list">No sleep sounds in this category.</div>`;
             return;
         }
-        listEl.innerHTML = sounds.map(s => `
-            <div class="cloud-clock-row" data-sleep-id="${s.SleepId}">
-                <span class="cloud-clock-name">${s.Name}</span>
-                <button type="button" class="cloud-clock-apply-btn">Play</button>
-            </div>
-        `).join("");
+        listEl.replaceChildren(...sounds.map(s => window.uiEl("div", "cloud-clock-row", [
+            window.uiEl("span", "cloud-clock-name", s.Name),
+            window.uiEl("button", "cloud-clock-apply-btn", "Play", { type: "button" }),
+        ], { "data-sleep-id": s.SleepId })));
     }
 
     function loadAidSleepList() {

@@ -224,8 +224,8 @@ window.renderWallButton = function() {
         ' fill="none" stroke="currentColor" stroke-width="1.5"' +
         ' stroke-linejoin="round" aria-hidden="true">' +
         '<rect x="1" y="1" width="14" height="9" rx="1"/>' +
-        '<line x1="8" y1="1" x2="8" y2="10"/></svg>' +
-        `<span class="wall-button-label">Wall (${n})</span>`;
+        '<line x1="8" y1="1" x2="8" y2="10"/></svg>';
+    btn.append(window.uiEl("span", "wall-button-label", `Wall (${n})`));
     btn.addEventListener("click", () => window.connectDevice("Virtual Wall", "MatrixWall"));
     host.appendChild(btn);
 };
