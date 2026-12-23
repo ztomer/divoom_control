@@ -196,7 +196,7 @@ def test_this_file_is_the_only_marked_file():
     assert marked == ["tests/test_applescript_launch_gate.py"], marked
 
 
-# ------------------------------------------------------------------ live tree
+# --------------------------------------------------------------- empty scope
 
 
 def test_gate_refuses_to_pass_over_an_empty_scope(tmp_path):
@@ -229,15 +229,3 @@ def test_gate_refuses_to_pass_over_an_empty_scope(tmp_path):
         check=False,
     )
     assert staged.returncode == 0, staged.stdout
-
-
-def test_gate_passes_on_current_tree():
-    r = subprocess.run(
-        [sys.executable, "tools/check_applescript_launch.py"],
-        cwd=REPO,
-        capture_output=True,
-        text=True,
-        stdin=subprocess.DEVNULL,
-        check=False,
-    )
-    assert r.returncode == 0, r.stdout + r.stderr

@@ -25,7 +25,6 @@ These tests pin the three things that must not regress:
 from __future__ import annotations
 
 import ast
-import subprocess
 import sys
 from pathlib import Path
 
@@ -122,15 +121,6 @@ def test_the_gate_is_red_on_a_file_with_an_undefined_name(tmp_path):
     assert "_GRAY" in failures[0], failures
 
 
-def test_the_gate_is_green_on_the_real_tooling():
-    """The tooling as it stands must pass its own gate — no planted names."""
-    failures: list[str] = []
-    import check_scripts
-
-    check_scripts.check_undefined_names(failures)
-    assert not failures, failures
-
-
 def test_the_two_scripts_no_longer_reach_for_the_tuis_private_colours():
     """The house rule: scripts use the PUBLIC helpers, never raw colour names.
 
@@ -145,16 +135,3 @@ def test_the_two_scripts_no_longer_reach_for_the_tuis_private_colours():
         tree = ast.parse(text)
         used = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
         assert not (used & set(banned)), f"{name} uses {used & set(banned)}"
-
-
-def test_the_gate_runs_and_is_green_on_this_tree():
-    """The gate itself must still run — a check that cannot fail is not a gate."""
-    r = subprocess.run(
-        [sys.executable, str(REPO / "tools" / "check_scripts.py")],
-        capture_output=True,
-        text=True,
-        cwd=str(REPO),
-        stdin=subprocess.DEVNULL,
-        check=False,
-    )
-    assert r.returncode == 0, r.stdout + r.stderr

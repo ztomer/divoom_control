@@ -94,7 +94,7 @@ def _wiring_goh(tmp_path: Path) -> str:
     """
     stub = tmp_path / "goh"
     (stub / "gates").mkdir(parents=True)
-    (stub / "gates" / "structural.sh").write_text("#!/usr/bin/env bash\nexit 0\n")
+    (stub / "gates" / "structural.sh").write_text('#!/usr/bin/env bash\necho "structural $*"\n')
     (stub / "gates" / "structural.sh").chmod(0o755)
     (stub / "tui").symlink_to(GOH / "tui")
     return str(stub)
@@ -125,6 +125,9 @@ def test_gate_staged_does_not_reach_layer_three(tmp_path):
     assert "re-entered" not in (r.stdout + r.stderr), (
         "tools/gate.sh --staged reached layer 3; the pre-commit hook is supposed to be the fast, staged-only scope"
     )
+    # A gate that died before its first step also "did not reach layer 3": the structural
+    # layer must have run at this scope, and the gate must have finished green.
+    assert (r.returncode, r.stdout) == (0, "structural --staged\n"), r.stdout + r.stderr
 
 
 @requires_goh

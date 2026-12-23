@@ -196,8 +196,8 @@ To maintain high maintainability, rapid semantic searches, and easy codebase upd
     files incl. `gui_api.py` 921, `daemon.py` 730) was fully retired via R23
     (gui_api/daemon collaborator splits, cli→cli_commands, constants→
     constants_scheduling, media_sync→audio_visualizer, downsample→downsample_kernel
-    + web_ui splits). `tests/test_file_size.py` fails the suite on any new
-    >500-LOC file (allow-list now empty).
+    + web_ui splits). goh's file-length step (`GOH_MAX_LINES` in `.gatesrc`)
+    fails the gate on any new >500-LOC file (no source file is exempt).
 *   **Agent/Developer Rationale**:
     *   **LLM Context Optimization**: Under 500 LOC ensures an AI assistant can read and reason about the *entire* file without truncation or loss of precision.
     *   **Strict Modularity**: A 500 LOC ceiling forces developers to apply the Single Responsibility Principle, separating framing logic, networking, and data processing.

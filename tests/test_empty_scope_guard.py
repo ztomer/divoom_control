@@ -13,7 +13,6 @@ nothing to inspect).
 from __future__ import annotations
 
 import json
-import subprocess
 import sys
 from pathlib import Path
 
@@ -75,20 +74,6 @@ def test_each_guarded_gate_imports_the_shared_helper(gate):
     src = (REPO / "tools" / gate).read_text()
     assert "from _empty_scope import scope_is_empty" in src, gate
     assert "scope_is_empty(" in src, f"{gate} imports the guard but never calls it"
-
-
-@pytest.mark.parametrize("gate", GUARDED)
-def test_each_guarded_gate_still_passes_on_the_real_tree(gate):
-    """Calibration in the other direction: the guard must not have broken them."""
-    r = subprocess.run(
-        [sys.executable, f"tools/{gate}"],
-        cwd=REPO,
-        capture_output=True,
-        text=True,
-        stdin=subprocess.DEVNULL,
-        check=False,
-    )
-    assert r.returncode == 0, r.stdout + r.stderr
 
 
 def test_the_blind_list_is_empty():

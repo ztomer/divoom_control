@@ -6,7 +6,6 @@ two defects cancelled out on one filesystem. Both are pinned here.
 
 from __future__ import annotations
 
-import subprocess
 import sys
 from pathlib import Path
 
@@ -56,16 +55,3 @@ def test_stripping_preserves_offsets_and_lines():
 def test_string_literals_survive_stripping():
     """Arm names the gate keys on are string literals, not comments."""
     assert '"display.show_light"' in strip_rust_comments('"display.show_light" => {}')
-
-
-def test_gate_passes_on_current_tree():
-    r = subprocess.run(
-        [sys.executable, "tools/check_positional_args.py"],
-        cwd=REPO,
-        capture_output=True,
-        text=True,
-        timeout=120,
-        stdin=subprocess.DEVNULL,
-        check=False,
-    )
-    assert r.returncode == 0, r.stdout + r.stderr

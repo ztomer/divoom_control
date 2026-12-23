@@ -54,7 +54,7 @@ fi
 
 info "[linux] checking divoomd for $TARGET"
 # CI_LINT_ARGS is CI's "Lint core without BLE" step, flag for flag
-# (.github/workflows/tests.yml, rust-core job); tests/test_linux_lint_parity.py
+# (.github/workflows/tests.yml, rust-core job); tests/test_linux_all_features_parity.py
 # holds the two together. It was `clippy --no-default-features` alone: no
 # --all-targets, no -D warnings, so a Linux-only WARNING -- the exact class CI
 # denies -- passed here as long as it compiled.

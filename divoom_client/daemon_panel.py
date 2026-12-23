@@ -1,7 +1,7 @@
 """Panel-scope RPCs: topology, live jobs, per-device activity, artwork and the HOT update.
 
 Split out of ``daemon_protocol.py`` when ``ruff format`` took it past the 500-line
-rule (tests/test_file_size.py). They belong together because each is a thin wrapper
+rule (GOH_MAX_LINES in .gatesrc). They belong together because each is a thin wrapper
 that names one panel (or the wall) and hands the work to the daemon: no framing, no
 retry, no socket handling of their own -- that stays in ``DaemonClient.send_command``.
 """

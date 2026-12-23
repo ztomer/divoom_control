@@ -17,9 +17,8 @@ Four properties, and the last two are the ones usually skipped:
    banned PIL outright could not express that difference and would be worked
    around within a week.
 
-Plus a calibration against the real tree, which is what makes the whole thing
-more than a self-test: with an empty allowlist it must find the actual R70
-findings, in the actual `divoom_gui/` files the audit named.
+The real tree is the gate's own step in GOH_CI_STEPS, not a case here; what stays
+here is that its allowlist is empty.
 """
 
 from __future__ import annotations
@@ -155,48 +154,14 @@ def test_image_new_is_not_legal(tmp_path):
     assert _run(gui, []) == 1
 
 
-# ── 5. calibration against the REAL tree ─────────────────────────────────────
-
-# The twelve files the R70 audit named, when the gate was written. Every one is
-# now clean, which is the completion criterion — kept here as the historical
-# subject so the next reader can see what the gate was calibrated against.
-R70_FINDING_FILES = {
-    "aid_sleep.py",
-    "api/lighting.py",
-    "audio_visualizer.py",
-    "clock_faces.py",
-    "gallery_download.py",
-    "gallery_hot_api.py",
-    "gallery_sync.py",
-    "gui_main.py",
-    "media_sync.py",
-    "photo_albums.py",
-    "playlists.py",
-    "weather_city.py",
-}
+# ── 5. the allowlist itself ──────────────────────────────────────────────────
 
 
-def test_the_tree_is_clean_with_no_exemptions_at_all():
-    """The R70 completion criterion, as an assertion.
-
-    When this gate was written, the same scan reported 27 violations across the
-    twelve files above (two of which no longer exist — `audio_visualizer.py` and
-    `gallery_download.py` were deleted, not fixed). It now reports none, with an
-    empty allowlist: the GUI asks the daemon for everything it used to do
-    itself.
-    """
-    mod = _load()
-    hits = {
-        path.relative_to(mod.GUI_DIR).as_posix() for path in sorted(mod.GUI_DIR.rglob("*.py")) if mod.scan_file(path)
-    }
-    assert hits == set(), f"the GUI is doing the daemon's work again: {hits}"
-    assert mod.ALLOWLIST == [], "the allowlist must stay empty now that it is"
-
-
-def test_the_shipping_tree_passes_with_its_seeded_allowlist():
-    """Green today, and with no stale entries — the state each phase shrinks."""
-    mod = _load()
-    assert mod.main() == 0
+def test_the_allowlist_stays_empty():
+    """The R70 completion criterion. The tree is judged by the gate's own push step
+    (GOH_CI_STEPS); that step would pass over a violation somebody allowlisted, so
+    this holds the list at the zero entries R70 brought it down to from 27."""
+    assert _load().ALLOWLIST == []
 
 
 def test_every_allowlist_entry_carries_a_reason():

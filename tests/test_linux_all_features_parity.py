@@ -13,7 +13,7 @@ push went red on the runner. The `.gatesrc` comment named the gap and left it
 as a note.
 
 This pins the local script's clippy line to CI's, flag for flag, the way
-tests/test_linux_lint_parity.py pins the no-BLE half -- so the two cannot
+the last test here pins the no-BLE half -- so the two cannot
 drift apart again, and so a local green means something about CI's Linux lint.
 
 The command is READ OUT of the workflow rather than copied here: a copy is a
@@ -30,6 +30,7 @@ import shlex
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github" / "workflows" / "tests.yml"
 SCRIPT = ROOT / "scripts" / "check_linux_all_features.sh"
+NO_BLE_SCRIPT = ROOT / "scripts" / "check_linux_build.sh"
 
 
 def test_ci_runs_the_script_through_the_gate() -> None:
@@ -94,3 +95,14 @@ def test_the_base_image_is_a_named_release() -> None:
     assert 'BASE_IMAGE="${DIVOOM_LINUX_LINT_BASE_IMAGE:-rust:$BASE_TAG}"' in text
     assert 'IMAGE="${DIVOOM_LINUX_LINT_IMAGE:-divoom-linux-lint:$BASE_TAG}"' in text
     assert not re.search(r"\b(rust|divoom-linux-lint):latest\b", text)
+
+
+def test_the_no_ble_lint_denies_warnings_too() -> None:
+    """The cross-build half of the same lint. CI went red on 19 of 20 main runs (2026-10)
+    with a Linux-only `unused import` while scripts/check_linux_build.sh ran clippy without
+    `--all-targets` or `-D warnings`: the class CI denies passed here as long as it compiled."""
+    match = re.search(r"^CI_LINT_ARGS=\((.+)\)$", NO_BLE_SCRIPT.read_text(encoding="utf-8"), re.M)
+    assert match, "CI_LINT_ARGS is gone from scripts/check_linux_build.sh"
+    args = shlex.split(match.group(1))
+    assert args[-3:] == ["--", "-D", "warnings"]
+    assert "--all-targets" in args

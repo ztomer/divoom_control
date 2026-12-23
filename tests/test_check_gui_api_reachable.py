@@ -70,10 +70,6 @@ def test_word_boundaries_are_respected():
 # ── the real tree ────────────────────────────────────────────────────────────
 
 
-def test_the_shipping_tree_passes():
-    assert _load().main() == 0
-
-
 def test_every_allowlist_entry_carries_a_reason():
     mod = _load()
     for name, reason in mod.ALLOWLIST.items():

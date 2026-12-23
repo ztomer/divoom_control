@@ -7,7 +7,6 @@ The gate exists because 44 literal budgets survived a hand sweep, and one of the
 
 from __future__ import annotations
 
-import subprocess
 import sys
 from pathlib import Path
 
@@ -65,15 +64,3 @@ def test_a_module_that_drives_no_page_is_out_of_scope(tmp_path):
     scanned, found = gate.census(tmp_path / "tests")
     assert scanned == 1
     assert found == {"tests/test_page.py": [3]}
-
-
-def test_the_repo_holds_no_literal_ui_budget():
-    r = subprocess.run(
-        [sys.executable, "tools/check_ui_budgets.py"],
-        cwd=REPO,
-        check=False,
-        capture_output=True,
-        text=True,
-        stdin=subprocess.DEVNULL,
-    )
-    assert r.returncode == 0, r.stdout + r.stderr

@@ -19,8 +19,8 @@
 # runs it BEFORE the push. The container is Linux, the toolchain is the same
 # stable Rust CI uses, the D-Bus headers are the same package CI installs, and
 # the clippy line is CI's line, character for character -- pinned by
-# tests/test_linux_all_features_parity.py, the way
-# tests/test_linux_lint_parity.py pins the no-BLE half.
+# tests/test_linux_all_features_parity.py, which
+# also pins the no-BLE half.
 #
 # WHY A CONTAINER AND NOT A CROSS-BUILD. `cargo-zigbuild` cannot supply
 # dbus-1.pc, and faking one would be a gate that proves nothing: the whole

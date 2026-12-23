@@ -35,7 +35,3 @@ def test_python_same_line_gettempdir_is_refused():
 def test_python_helper_and_comments_pass():
     src = 'd = scratch_socket_dir("x")\nsock = os.path.join(d, "d.sock")\n# mkdtemp() and "a.sock" in prose\n'
     assert not gate.python_findings("x.py", src)
-
-
-def test_the_tree_is_clean():
-    assert gate.main() == 0
