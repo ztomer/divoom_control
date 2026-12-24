@@ -7,6 +7,7 @@ app bridge. Playwright runs the real page: ``tests/support/web_ui_page.py`` open
 
 from __future__ import annotations
 
+import asyncio
 import json
 
 import pytest
@@ -206,3 +207,38 @@ async def test_the_pages_policy_refuses_a_handler_a_name_brought_in():
         assert not await eval_js(page, "() => window.__ran"), "the page ran an inline handler"
         assert any(d.startswith("script-src") for d in refused), refused
         assert await eval_js(page, "() => new Function('return 1 + 1')() + eval('1')") == 3
+
+
+#: Every way a page opens a connection that `connect-src` governs, each tried once.
+_CONNECT = """(at) => { window.__refused = [];
+    document.addEventListener('securitypolicyviolation', e => window.__refused.push(e.effectiveDirective));
+    fetch(`http://${at}/`).catch(() => {});
+    try { const x = new XMLHttpRequest(); x.open('GET', `http://${at}/`); x.send(); } catch (e) { /* refused */ }
+    try { new WebSocket(`ws://${at}/`); } catch (e) { /* refused */ }
+    try { new EventSource(`http://${at}/`); } catch (e) { /* refused */ }
+    navigator.sendBeacon(`http://${at}/`, 'x'); }"""
+
+
+@pytest.mark.asyncio
+async def test_the_pages_policy_allows_no_connection():
+    """The page asks its host through pywebview's message handler and needs no request, so a
+    script that got in could send nothing out. A test that wants a request changes the test
+    (``tests/support/page_bridge.py``), never this policy."""
+    reached: list[object] = []
+
+    def took(_reader, writer) -> None:
+        reached.append(writer.get_extra_info("peername"))
+        writer.close()
+
+    server = await asyncio.start_server(took, "127.0.0.1", 0)
+    async with server, open_page() as page:
+        policy = await eval_js(
+            page, "() => document.querySelector('meta[http-equiv=\"Content-Security-Policy\"]').content"
+        )
+        rules = {name: sources for name, *sources in (rule.split() for rule in policy.split(";") if rule.strip())}
+        assert rules.get("connect-src", rules.get("default-src")) == ["'none'"], policy
+
+        await eval_js(page, _CONNECT, f"127.0.0.1:{server.sockets[0].getsockname()[1]}")
+        await wait_js(page, "() => window.__refused.length >= 5")
+        assert await eval_js(page, "() => window.__refused") == ["connect-src"] * 5
+        assert reached == []

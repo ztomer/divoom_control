@@ -27,7 +27,6 @@ from pathlib import Path
 import pytest
 
 from tests.support.browser import (
-    add_init_js,
     eval_js,
     install_toast_recorder,
     launch,
@@ -37,16 +36,14 @@ from tests.support.browser import (
 )
 from tests.support.daemon_binary import find_divoomd
 from tests.support.gui_daemon_stack import IsolatedStack
+from tests.support.page_bridge import install_host
 
 INDEX_HTML = Path(__file__).parent.parent / "divoom_gui" / "web_ui" / "index.html"
 A, B = "AA:00:00:00:00:01", "BB:00:00:00:00:02"
 
 _REAL_BRIDGE_API = """
 window.pywebview = { api: new Proxy({}, { get: (_t, name) => (...args) =>
-    fetch(window.__BRIDGE_URL__ + '/call', {
-        method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({method: name, args: args}),
-    }).then(r => r.json()).then(d => { if (d.error) throw new Error(d.error); return d.result; })
+    window.__host(name, args).then(d => { if (d.error) throw new Error(d.error); return d.result; })
 })};
 """
 
@@ -163,10 +160,8 @@ async def test_each_wall_write_names_the_panel_that_did_not_take_it(stack, tmp_p
         try:
             page = await browser.new_page(viewport={"width": 1280, "height": 900})
             await install_toast_recorder(page)
-            await add_init_js(
-                page,
-                f"window.__BRIDGE_URL__ = {json.dumps(stack.bridge_url)};\n"
-                f"window.__IMAGE__ = {json.dumps(str(image))};\n" + _REAL_BRIDGE_API,
+            await install_host(
+                page, stack.bridge_url, f"window.__IMAGE__ = {json.dumps(str(image))};\n" + _REAL_BRIDGE_API
             )
             await page.goto(f"file://{INDEX_HTML}")
             await wait_js(

@@ -37,7 +37,6 @@ built (`cargo build` in divoomd/ first).
 from __future__ import annotations
 
 import asyncio
-import json
 import os
 import sys
 import threading
@@ -48,16 +47,18 @@ import pytest
 sys.path.append(str(Path(__file__).parent.parent))
 
 from divoom_client.daemon_protocol import DaemonClient
-from tests.support.gui_daemon_stack import IsolatedStack
 from tests.support.browser import (
-    add_init_js,
     eval_js,
     install_toast_recorder,
-    launch as launch_browser,
     require_browser,
     wait_js,
     wait_toast,
 )
+from tests.support.browser import (
+    launch as launch_browser,
+)
+from tests.support.gui_daemon_stack import IsolatedStack
+from tests.support.page_bridge import install_host
 
 REPO_ROOT = Path(__file__).parent.parent
 INDEX_HTML = REPO_ROOT / "divoom_gui" / "web_ui" / "index.html"
@@ -71,10 +72,7 @@ window.__api = {};
 window.pywebview = { api: new Proxy({}, { get: (_t, name) => (...args) => {
     if (window.__api && typeof window.__api[name] === 'function')
         return Promise.resolve(window.__api[name](...args));
-    return fetch(window.__BRIDGE_URL__ + '/call', {
-        method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({method: name, args: args}),
-    }).then(r => r.json()).then(d => {
+    return window.__host(name, args).then(d => {
         if (d.error) throw new Error(d.error);
         return d.result;
     });
@@ -165,7 +163,7 @@ def gui_daemon_stack():
 async def _open(p, stack):
     browser = await launch_browser(p)
     page = await browser.new_page()
-    await add_init_js(page, f"window.__BRIDGE_URL__ = {json.dumps(stack.bridge_url)};\n" + _REAL_BRIDGE_API)
+    await install_host(page, stack.bridge_url, _REAL_BRIDGE_API)
     # Before goto: the recorder has to predate the app's own assignment of
     # window.showToast, or it misses toasts.
     await install_toast_recorder(page)

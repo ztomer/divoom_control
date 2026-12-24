@@ -22,15 +22,15 @@ for this tree, or a headless CI runner (pywebview needs an Aqua session).
 
 from __future__ import annotations
 
-import json
 import os
 from pathlib import Path
 
 import pytest
 
-from tests.support.browser import add_init_js, eval_js, launch, require_browser, wait_js
+from tests.support.browser import eval_js, launch, require_browser, wait_js
 from tests.support.daemon_binary import find_divoomd
 from tests.support.gui_daemon_stack import IsolatedStack
+from tests.support.page_bridge import install_host
 from tests.test_e2e_channel_write_reaches_its_panel import _REAL_BRIDGE_API
 
 INDEX_HTML = Path(__file__).parent.parent / "divoom_gui" / "web_ui" / "index.html"
@@ -73,7 +73,7 @@ def _jobs_on(stack, mac):
 async def _page(p, stack):
     browser = await launch(p)
     page = await browser.new_page(viewport={"width": 1280, "height": 900})
-    await add_init_js(page, f"window.__BRIDGE_URL__ = {json.dumps(stack.bridge_url)};\n" + _REAL_BRIDGE_API)
+    await install_host(page, stack.bridge_url, _REAL_BRIDGE_API)
     await page.goto(f"file://{INDEX_HTML}")
     await wait_js(
         page,

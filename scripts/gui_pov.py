@@ -70,10 +70,7 @@ window.pywebview = { api: new Proxy({}, { get: (_t, name) => (...args) => {
     if (window.__calls.length > 400) window.__calls.shift();
     if (window.__api && typeof window.__api[name] === 'function')
         return Promise.resolve(window.__api[name](...args));
-    return fetch(window.__BRIDGE_URL__ + '/call', {
-        method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({method: name, args: args}),
-    }).then(r => r.json()).then(d => { if (d.error) throw new Error(d.error); return d.result; });
+    return window.__host(name, args).then(d => { if (d.error) throw new Error(d.error); return d.result; });
 }})};
 """
 
@@ -284,7 +281,8 @@ class Stack:
 async def run(args) -> int:
     from playwright.async_api import async_playwright
 
-    from tests.support.browser import add_init_js, eval_js, launch, wait_js
+    from tests.support.browser import eval_js, launch, wait_js
+    from tests.support.page_bridge import install_host
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -301,7 +299,7 @@ async def run(args) -> int:
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
 
-            await add_init_js(page, f"window.__BRIDGE_URL__ = 'http://127.0.0.1:{stack.port}';\n" + SHIM)
+            await install_host(page, f"http://127.0.0.1:{stack.port}", SHIM)
             await page.goto(f"file://{INDEX_HTML}")
             await page.wait_for_load_state("domcontentloaded")
             await wait_js(page, "() => !!window.DivoomState")

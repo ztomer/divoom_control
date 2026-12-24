@@ -22,15 +22,15 @@ for this tree, or a headless CI runner (pywebview needs an Aqua session).
 
 from __future__ import annotations
 
-import json
 import os
 from pathlib import Path
 
 import pytest
 
-from tests.support.browser import add_init_js, eval_js, launch, require_browser, wait_js
+from tests.support.browser import eval_js, launch, require_browser, wait_js
 from tests.support.daemon_binary import find_divoomd
 from tests.support.gui_daemon_stack import IsolatedStack
+from tests.support.page_bridge import install_host
 
 INDEX_HTML = Path(__file__).parent.parent / "divoom_gui" / "web_ui" / "index.html"
 
@@ -47,10 +47,7 @@ window.__sent = [];
 const LOCAL = { set_device_activity: true };
 window.pywebview = { api: new Proxy({}, { get: (_t, name) => (...args) => {
     if (name in LOCAL) return Promise.resolve(LOCAL[name]);
-    const send = () => fetch(window.__BRIDGE_URL__ + '/call', {
-        method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({method: name, args: args}),
-    }).then(r => r.json()).then(d => {
+    const send = () => window.__host(name, args).then(d => {
         window.__sent.push({name, args, reply: d});
         window.__landed.push(name);
         if (d.error) throw new Error(d.error);
@@ -93,7 +90,7 @@ async def test_a_channel_switch_lands_on_the_panel_clicked_not_the_one_selected_
         browser = await launch(p)
         try:
             page = await browser.new_page(viewport={"width": 1280, "height": 900})
-            await add_init_js(page, f"window.__BRIDGE_URL__ = {json.dumps(stack.bridge_url)};\n" + _REAL_BRIDGE_API)
+            await install_host(page, stack.bridge_url, _REAL_BRIDGE_API)
             await page.goto(f"file://{INDEX_HTML}")
             await wait_js(
                 page,

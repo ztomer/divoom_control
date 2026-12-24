@@ -27,10 +27,12 @@ in-process) that:
      calls that aren't part of the GUI's own JS-facing API (e.g. the mock
      transport's connect/mock_simulate_drop commands).
 
-A Playwright test then replaces the JS-side canned-response mock with a real
-``fetch()`` proxy to this bridge, so ``window.pywebview.api.connect_single_
+A Playwright test then replaces the JS-side canned-response mock with one that
+hands each call to the browser driver, which posts it here
+(``tests/support/page_bridge.py``), so ``window.pywebview.api.connect_single_
 device(...)`` etc. really executes the production GUI code path against a
-real (but fully isolated) daemon.
+real (but fully isolated) daemon. The page itself sends no request: the policy
+it ships with allows none.
 """
 
 from __future__ import annotations
@@ -64,7 +66,7 @@ def _make_handler(api, isolated_socket_path: str):
     from divoom_gui.daemon_bridge import DaemonClient
 
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, fmt, *args):  # noqa: A003 - stdlib signature
+        def log_message(self, fmt, *args):
             pass  # keep test output quiet; failures surface via HTTP status
 
         def _send_json(self, status: int, payload: dict) -> None:
@@ -72,13 +74,6 @@ def _make_handler(api, isolated_socket_path: str):
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
-            # The test page loads via file:// (origin "null"); a plain
-            # cross-origin fetch() from there is blocked without this, and a
-            # JSON POST triggers a CORS preflight (OPTIONS) that must also
-            # succeed — see do_OPTIONS below. Without both, every fetch()
-            # silently fails and the page's own .catch(() => {}) swallows it,
-            # so the test looks like it ran but never actually reached here.
-            self.send_header("Access-Control-Allow-Origin", "*")
             self.end_headers()
             self.wfile.write(body)
 
@@ -87,14 +82,7 @@ def _make_handler(api, isolated_socket_path: str):
             raw = self.rfile.read(length) if length else b""
             return json.loads(raw) if raw else None
 
-        def do_OPTIONS(self):  # noqa: N802 - stdlib method name
-            self.send_response(204)
-            self.send_header("Access-Control-Allow-Origin", "*")
-            self.send_header("Access-Control-Allow-Methods", "POST, OPTIONS")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type")
-            self.end_headers()
-
-        def do_POST(self):  # noqa: N802 - stdlib method name
+        def do_POST(self):
             try:
                 if self.path == "/call":
                     body = self._read_json() or {}
