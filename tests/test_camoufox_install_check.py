@@ -27,6 +27,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.support.scope_guard import ci_steps
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CHECKER = REPO_ROOT / "tools" / "camoufox_installed.py"
 
@@ -211,9 +213,7 @@ def test_the_workflow_installs_the_pin_and_runs_the_gates_script() -> None:
     assert 'camoufox fetch "$SPEC"' in workflow and 'camoufox set "$SPEC"' in workflow
     assert "run: ./tools/gate.sh --full" in workflow  # whose GOH_CI_STEPS run ./scripts/browser_e2e.sh
     gatesrc = (REPO_ROOT / ".gatesrc").read_text()
-    steps = re.search(r"^GOH_CI_STEPS='([^']*)'", gatesrc, re.MULTILINE)
-    assert steps is not None
-    assert "./scripts/browser_e2e.sh" in steps.group(1).split(":")
+    assert "./scripts/browser_e2e.sh" in [command for command, _ in ci_steps(gatesrc)]
 
 
 def _code_string_literals(path: Path) -> list[str]:

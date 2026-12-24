@@ -15,7 +15,7 @@ for entry in (str(_REPO), str(_REPO / "examples")):
     if entry not in sys.path:
         sys.path.insert(0, entry)
 
-from support import scope_guard  # noqa: E402
+from tests.support import scope_guard  # noqa: E402
 
 scope_guard.install()
 
@@ -32,7 +32,4 @@ def _reads_stay_in_the_steps_scope(request):
     cwd = request.config.invocation_params.dir
     alone = all((cwd / arg.split("::")[0]).resolve().is_relative_to(here) for arg in request.config.args)
     outside = scope_guard.GUARD.take()
-    assert not (alone and outside), (
-        f"read outside the scope .gatesrc declares for {scope_guard.STEP}: {outside}. "
-        "Add the path to that scope, or move a test of product code to tests/."
-    )
+    assert not (alone and outside), scope_guard.refusal(scope_guard.STEP, outside)

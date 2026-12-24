@@ -3,7 +3,8 @@
 import subprocess
 
 import pytest
-from support.scope_guard import GUARD, REPO, STEP, ScopeGuard, declared_scope
+
+from tests.support.scope_guard import GUARD, REPO, STEP, ScopeGuard, declared_scope
 
 
 def _sees(rel, act):

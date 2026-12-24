@@ -203,12 +203,16 @@ def pytest_configure(config):
     from tests.support import (
         browser_reaper,
         navigation_budget,  # noqa: F401  (the import IS the patch)
+        scope_guard,
     )
 
     browser_reaper.patch_launch()
     browser_reaper.LAUNCH_ALLOWED = browser_support.RUN_BROWSER
     if not config.pluginmanager.has_plugin("divoom-browser-reaper"):
         config.pluginmanager.register(browser_reaper.ReaperPlugin(), "divoom-browser-reaper")
+    # scripts/browser_e2e.sh is a step with a declared scope: a read outside it fails.
+    if config.getoption("--browser-only") and not config.pluginmanager.has_plugin("divoom-step-reads"):
+        config.pluginmanager.register(scope_guard.StepReads(scope_guard.BROWSER_STEP).watch(), "divoom-step-reads")
 
 
 def pytest_collection_modifyitems(config, items):

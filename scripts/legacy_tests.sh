@@ -7,7 +7,7 @@
 # A step of its own (DV.TESTLEGACYSCOPE): .gatesrc declares what it reads as
 # `[scope=...]`, so a push that changes none of it says "NOT RUN, not passed" for
 # this step, and a release runs it whatever changed. The suite holds that list
-# complete itself (examples/tests/support/scope_guard.py).
+# complete itself (tests/support/scope_guard.py).
 set -euo pipefail
 
 exec "${BASH_SOURCE[0]%/*}/py_ci.sh" --legacy

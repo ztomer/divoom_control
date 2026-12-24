@@ -22,6 +22,8 @@ import stat
 import subprocess
 from pathlib import Path
 
+from tests.support.scope_guard import ci_steps
+
 ROOT = Path(__file__).resolve().parents[1]
 GATESRC = ROOT / ".gatesrc"
 WRAPPER = ROOT / "scripts" / "ble_free_after.sh"
@@ -30,9 +32,8 @@ RESTORE = ["build", "-p", "divoomd", "--no-default-features", "--locked"]
 
 
 def _steps() -> list[str]:
-    m = re.search(r"^GOH_CI_STEPS='([^']*)'", GATESRC.read_text(), re.MULTILINE)
-    assert m, "no GOH_CI_STEPS in .gatesrc"
-    return m.group(1).split(":")
+    """The commands: a `[scope=...]` before one hides no BLE build from this test."""
+    return [command for command, _ in ci_steps(GATESRC.read_text())]
 
 
 def _builds_default_features(step: str) -> bool:
