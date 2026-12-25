@@ -124,10 +124,12 @@ def _build_release(root: Path) -> None:
     """A clone carrying the REAL release.sh and its libs, HEAD on origin/main, version 9.9.9."""
     BUILDS["release_work"] += 1
     w = _origin_and_clone(root)
-    shutil.copy(REPO / "scripts" / "release.sh", w / "scripts" / "release.sh")
+    for name in ("release.sh", "ble_free_after.sh"):
+        shutil.copy(REPO / "scripts" / name, w / "scripts" / name)
     for lib in (REPO / "scripts" / "lib").iterdir():
         shutil.copy(lib, w / "scripts" / "lib" / lib.name)
     (w / "pyproject.toml").write_text('[project]\nname = "x"\nversion = "9.9.9"\n')
+    (w / "CHANGELOG.md").write_text(CHANGELOG.replace("v1.0.0", "v9.9.9"))
     (w / ".gatesrc").write_text("GOH_TAG_VERSION_SOURCES='pyproject:pyproject.toml'\n")
     _commit_and_push(w)
 
@@ -300,27 +302,34 @@ def test_refuses_an_empty_unreleased(work):
 # ── release.sh's own ci_gate (the by-hand release) reads the same jobs the same way ────────────────────
 
 
-def release(w: Path, ci: str) -> subprocess.CompletedProcess[str]:
-    """Run release.sh up to and including ci_gate (DIVOOM_RELEASE_CI_ONLY stops there)."""
-    stub = w.parent / "bin"
-    stub.mkdir(exist_ok=True)
-    gh = stub / "gh"
-    gh.write_text("#!/bin/sh\nexit 0\n")  # preflight's `gh auth status` only
-    gh.chmod(0o755)
+def run_release_sh(
+    w: Path, stubs: dict[str, str], env: dict[str, str], *flags: str
+) -> subprocess.CompletedProcess[str]:
+    """The real release.sh in `w`, with `stubs` (name: script) first on its PATH."""
+    bindir = w.parent / "bin"
+    bindir.mkdir(exist_ok=True)
+    for name, body in stubs.items():
+        (bindir / name).write_text(body)
+        (bindir / name).chmod(0o755)
     env = {
         **os.environ,
-        "PATH": f"{stub}:{os.environ['PATH']}",
+        "PATH": f"{bindir}:{os.environ['PATH']}",
         "GOH_DIR": str(GOH),
         "STUB_LOG": str(w.parent / "stub.log"),
-        "STUB_CI_RC": ci,
-        "DIVOOM_LOOPCTL": loopctl_stub(w.parent),
-        "DIVOOM_RELEASE_CI_ONLY": "1",
         "NO_COLOR": "1",
+        **env,
     }
     return subprocess.run(
-        ["bash", "scripts/release.sh"],
+        ["bash", "scripts/release.sh", *flags],
         cwd=w, env=env, capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL, check=False,
     )  # fmt: skip
+
+
+def release(w: Path, ci: str) -> subprocess.CompletedProcess[str]:
+    """Run release.sh up to and including ci_gate (DIVOOM_RELEASE_CI_ONLY stops there)."""
+    stubs = {"gh": "#!/bin/sh\nexit 0\n"}  # preflight's `gh auth status` only
+    env = {"STUB_CI_RC": ci, "DIVOOM_LOOPCTL": loopctl_stub(w.parent), "DIVOOM_RELEASE_CI_ONLY": "1"}
+    return run_release_sh(w, stubs, env)
 
 
 def test_release_sh_asks_the_door_once_and_proceeds_on_green(release_work):
@@ -416,3 +425,38 @@ def test_a_resumed_ship_with_an_empty_unreleased_commits_nothing(work):
     r = ship(work, "1.0.1")
     assert r.returncode == 0, out(r)
     assert git(work, "rev-parse", "HEAD") == before
+
+
+# ── DV.DIVOOMDSUITETWICE: the plain `cargo test` a push no longer repeats runs before the tag ──────────
+
+CARGO_STUB = """#!/bin/sh
+echo "cargo $* tags=[$(git tag -l)]" >> "$STUB_LOG"
+[ "$1" = test ] && exit "$STUB_TEST_RC"
+exit 0
+"""
+
+
+def release_to_the_tag(w: Path, test_rc: int) -> subprocess.CompletedProcess[str]:
+    """release.sh with a disk image already built; its `gh` fails, so it ends where GitHub begins."""
+    (w / "dist").mkdir()
+    (w / "dist" / "Divoom-v9.9.9.dmg").write_bytes(b"image")
+    stubs = {"gh": '#!/bin/sh\n[ "$1" = auth ]\n', "cargo": CARGO_STUB}
+    env = {"STUB_TEST_RC": str(test_rc), "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
+    return run_release_sh(w, stubs, env, "--skip-ci-check", "--skip-build")
+
+
+def test_release_sh_runs_the_plain_rust_tests_before_it_tags(release_work):
+    r = release_to_the_tag(release_work, 0)
+    assert log(release_work) == [
+        "cargo test --locked tags=[]",
+        "cargo build -p divoomd --no-default-features --locked tags=[]",
+    ], out(r)
+    assert git(release_work, "ls-remote", "--tags", "origin", "v9.9.9"), out(r)
+
+
+def test_a_red_rust_test_stops_release_sh_with_nothing_tagged(release_work):
+    r = release_to_the_tag(release_work, 101)
+    assert r.returncode == 101, out(r)
+    assert log(release_work)[0] == "cargo test --locked tags=[]"
+    assert git(release_work, "tag", "-l") == ""
+    assert git(release_work, "ls-remote", "--tags", "origin") == ""

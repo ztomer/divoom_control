@@ -27,9 +27,11 @@ RUST_STEPS = (
     "cargo test -p divoomd --no-default-features --locked",
     "./scripts/check_linux_build.sh",
     "./scripts/check_linux_all_features.sh",
-    "./scripts/ble_free_after.sh cargo test --locked",
     "./scripts/rust_coverage.sh",
 )
+
+#: What the coverage step runs: goh's gate, as its own source has it (checked below).
+COVERAGE_RUN = "cargo test --no-run --locked --workspace $KINDS --all-features"
 
 #: Steps that run on every push, by how they start, and why no list of paths would do.
 UNSCOPED = {
@@ -120,6 +122,60 @@ def test_every_other_step_runs_on_every_push_for_a_reason() -> None:
     assert unexplained == [], "scope it, or say in UNSCOPED why it runs on every push"
     assert [start for start in UNSCOPED if not any(step.startswith(start) for step in bare)] == []
     assert {step for step, scope in steps.items() if scope} == {*RUST_STEPS, BROWSER_STEP, STEP}
+
+
+def _features(crate: str, command: str) -> frozenset[str]:
+    """The features `command` builds `crate` with."""
+    table = tomllib.loads((REPO / crate / "Cargo.toml").read_text(encoding="utf-8")).get("features", {})
+    if "--all-features" in command:
+        return frozenset(table) - {"default"}
+    on, todo = set(), [] if "--no-default-features" in command else ["default"]
+    while todo:
+        name = todo.pop()
+        if name in table and name not in on:
+            on.add(name)
+            todo += table[name]
+    return frozenset(on - {"default"})
+
+
+def sets_run_by(step: str) -> set[tuple[str, frozenset[str]]]:
+    """Each crate whose tests `step` runs, with the features it runs them with."""
+    command = COVERAGE_RUN if step == "./scripts/rust_coverage.sh" else step
+    if not re.search(r"\bcargo test\b", command):
+        return set()
+    crates = re.findall(r"(?:-p|--package)[ =](\S+)", command) or _crates()
+    return {(crate, _features(crate, command)) for crate in crates}
+
+
+def test_a_push_runs_every_crates_tests_and_no_set_of_them_twice() -> None:
+    """The coverage run and a plain `cargo test` build the same features (DV.DIVOOMDSUITETWICE)."""
+    runs = [(run, step) for step in _steps() for run in sets_run_by(step)]
+    assert {crate for (crate, _), _ in runs} == set(_crates())
+    twice = {run: steps for run, _ in runs if len(steps := [step for r, step in runs if r == run]) > 1}
+    assert twice == {}, "two steps of one push run the same tests"
+    # The Bluetooth code and the tests that need it left out are both there.
+    assert {features for (crate, features), _ in runs if crate == "divoomd"} == {frozenset(), frozenset({"ble"})}
+
+
+def test_the_coverage_step_runs_what_this_file_says_it_does() -> None:
+    goh = Path(os.environ.get("GOH_DIR") or Path.home() / ".local/share/goh/root")
+    assert 'coverage_gate.sh" --lang rust' in (REPO / "scripts" / "rust_coverage.sh").read_text(encoding="utf-8")
+    assert COVERAGE_RUN in (goh / "gates" / "_coverage_rust.sh").read_text(encoding="utf-8"), (
+        "goh's coverage run changed: if it no longer runs every crate's tests, a push needs a step that does"
+    )
+
+
+def test_a_crate_only_the_coverage_step_tests_has_no_doc_test() -> None:
+    """goh's coverage run leaves doc tests out: such a crate's would run at the release only."""
+    plain = {crate for step in _steps() if "cargo test" in step for crate, _ in sets_run_by(step)}
+    doc = re.compile(r"^\s*//[/!]\s*```", re.MULTILINE)
+    left_out = [
+        path.relative_to(REPO).as_posix()
+        for crate in set(_crates()) - plain
+        for path in (REPO / crate / "src").rglob("*.rs")
+        if doc.search(path.read_text(encoding="utf-8"))
+    ]
+    assert left_out == [], "a doc test there needs a `cargo test --doc` step in .gatesrc"
 
 
 def test_the_rust_steps_share_one_list_and_the_browser_step_holds_it() -> None:

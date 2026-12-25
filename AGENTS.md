@@ -133,6 +133,8 @@ only **divoomd** (never `divoom-menubar`), and runs **no tests**.
 
 This is enforced structurally in `scripts/release.sh` (preflight `ci_gate`):
 it aborts on a red or still-running check run, auto-allows a failure that reads
-like credit/billing depletion, and refuses when CI status can't be verified.
+like credit/billing depletion, and refuses when CI status can't be verified. Then,
+before it builds or tags, it runs the plain `cargo test --locked`: a push runs the
+same tests once, in the coverage step, which leaves doc tests out.
 `--skip-ci-check` is the manual override for the credit-depletion case only —
 never use it to ship on a genuinely failing CI.

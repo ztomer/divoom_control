@@ -4,8 +4,8 @@
 #   ./scripts/ble_free_after.sh cargo test --locked
 #   ./scripts/ble_free_after.sh --restore        # only the rebuild
 #
-# `divoomd`'s default features include `ble`, so the CI-mirroring cargo steps
-# (`cargo test`, `cargo build -p divoomd`) uplift a BLE-enabled binary to
+# `divoomd`'s default features include `ble`, so a push's `cargo build -p divoomd`
+# and the `cargo test` of scripts/release.sh uplift a BLE-enabled binary to
 # target/debug/divoomd, and every later local run or probe got a BLE build
 # nobody asked for (D.BLEDBG). The dev build everything else documents is
 # `--no-default-features`. The restore is carried by each step, not by a

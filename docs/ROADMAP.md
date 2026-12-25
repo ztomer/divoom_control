@@ -511,11 +511,11 @@ is judged against; when one moves, change it here in the same commit.
 
 | Measure | Value | Where it is enforced |
 |---|---|---|
-| Local gate | 34 `GOH_CI_STEPS` (incl. the browser suites and CI's Linux `--all-features` lint) + `scripts/py_ci.sh` = 35 steps (2026-12-23), run by `pre-push` on the pushed commit in a clean worktree | `.gatesrc`, `tools/gate.sh`, `scripts/ci_local.sh` |
+| Local gate | 35 `GOH_CI_STEPS` (incl. the browser suites and CI's Linux `--all-features` lint) + `scripts/py_ci.sh` = 36 steps (2026-12-25), run by `pre-push` on the pushed commit in a clean worktree | `.gatesrc`, `tools/gate.sh`, `scripts/ci_local.sh` |
 | Python tests (default) | 2413 passed (`959cec9`, 2026-11-07, after D.SKIPS `38e9d7c` un-skipped 15); skip count to re-measure | `pytest.ini` (`testpaths = tests`) |
 | `examples/tests` | 1550 passed, 61 skipped (2026-12-23) | `scripts/legacy_tests.sh`, on a push that changes what it reads and on every release |
 | Browser subset (serial) | 313 passed, 5 min 15 s (2026-11-02, `24ab74e`); CI step 317 passed, 10 skipped, 504 s on run 42409564495 | `scripts/browser_e2e.sh` |
-| Rust tests | 811 passed, 2 ignored (`6ee6c3e`, 2026-11-10) | `cargo test --locked` |
+| Rust tests | 911 passed, 2 ignored (2026-12-25) | `scripts/rust_coverage.sh` on a push, `cargo test --locked` in `scripts/release.sh` |
 | Python coverage floor | 89.0 | `scripts/py_ci.sh` |
 | Rust coverage floor | 42 | `scripts/rust_coverage.sh` |
 | File length | 500 lines, allowlist empty | gates_of_heck structural layer |

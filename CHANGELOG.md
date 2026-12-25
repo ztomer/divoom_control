@@ -7,6 +7,7 @@ shipped milestone (per the project planning docs).
 ## Unreleased
 
 - **The Rust tests no longer wait out real seconds (DV.RUSTSLEEPTESTS).** Four of the daemon's test programs slept through the limits and ticks they are about: the unit tests 12.0 s, the live widgets 10.6 s, the client that stops reading 10.2 s, the screen lease 6.2 s. They run on a clock that jumps to the next wait now, or wait for the event itself, and take 1.7, 0.1, 0.3 and 0.1 s; the slowest program left takes 2.4 s. How long a client may stall one write is asked of the request handler, so a test can give a short limit; the daemon's stays 10 s, and a test holds that. A lease ends by the same clock its watcher sleeps by. All 906 tests are kept and 7 are new; `cargo test --locked` runs in 15.6 s, from 50.5 s.
+- **A push runs each Rust test once (DV.DIVOOMDSUITETWICE).** The coverage run and a plain `cargo test --locked` build every crate with the same features, so a push ran those 911 tests twice. The plain run left the push; `scripts/release.sh` makes it before it builds or tags anything, and a red test ends the release there. A test refuses two steps that run the same crate with the same features, a crate no step tests, and a doc test in a crate only the coverage run tests, which leaves doc tests out.
 
 ## v0.49.0 — A damaged settings file or a bad backup loses nothing; a corrected Wi-Fi token is kept and shown nowhere; names from the cloud are shown as text
 

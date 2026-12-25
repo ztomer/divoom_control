@@ -1,8 +1,8 @@
 """ci_local.sh leaves `target/debug/divoomd` BLE-free (queue D.BLEDBG).
 
-`divoomd`'s default features include `ble`, so `cargo test --locked` and
-`cargo build -p divoomd --locked` (the CI-mirroring steps) and the build inside
-`scripts/py_ci.sh` all uplift a BLE-enabled binary to `target/debug/divoomd`.
+`divoomd`'s default features include `ble`, so `cargo build -p divoomd --locked`
+(a CI-mirroring step), the `cargo test --locked` of `scripts/release.sh` and the
+build inside `scripts/py_ci.sh` all uplift a BLE-enabled binary to `target/debug/divoomd`.
 Every later local run or probe then got a BLE build nobody asked for (seen by
 D.TAP19). The tooling documents `--no-default-features` as the daemon's dev
 build (scripts/gui_pov.py, tools/render_widget_backdrops.py).
@@ -28,6 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 GATESRC = ROOT / ".gatesrc"
 WRAPPER = ROOT / "scripts" / "ble_free_after.sh"
 PY_CI = ROOT / "scripts" / "py_ci.sh"
+RELEASE = ROOT / "scripts" / "release.sh"
 RESTORE = ["build", "-p", "divoomd", "--no-default-features", "--locked"]
 
 
@@ -48,8 +49,13 @@ def test_every_ble_building_ci_step_restores_the_ble_free_daemon() -> None:
     bare = [s for s in _steps() if _builds_default_features(s)]
     assert not bare, f"steps leave a BLE daemon in target/debug: {bare}"
     wrapped = [s for s in _steps() if s.startswith("./scripts/ble_free_after.sh ")]
-    assert any("cargo test --locked" in s for s in wrapped)
     assert any("cargo build -p divoomd --locked" in s for s in wrapped)
+
+
+def test_the_release_scripts_plain_cargo_test_restores_it_too() -> None:
+    """The plain suite runs at a release, not on a push (DV.DIVOOMDSUITETWICE)."""
+    runs = re.findall(r"^(?!\s*#).*\bcargo (?:build|test|run)\b.*$", RELEASE.read_text(), re.MULTILINE)
+    assert runs == ["./scripts/ble_free_after.sh cargo test --locked"]
 
 
 def test_py_ci_restores_on_exit_before_it_builds_the_ble_daemon() -> None:

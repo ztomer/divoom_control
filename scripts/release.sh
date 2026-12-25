@@ -2,6 +2,7 @@
 #
 # release.sh — one-shot release for divoom-control. In order:
 #   0. check GitHub CI is green for the commit being tagged [skippable]
+#      then run the plain Rust test suite (cargo test --locked): red stops here
 #   1. build the DMG (scripts/build_release.sh)  [skippable]
 #   2. git tag vX.Y.Z (annotated, notes from CHANGELOG) + push to origin
 #   3. GitHub release on the code repo with the DMG attached
@@ -135,6 +136,12 @@ else
 fi
 # DIVOOM_RELEASE_CI_ONLY stops here, for the tests of ci_gate (nothing is built or tagged).
 [ -z "${DIVOOM_RELEASE_CI_ONLY:-}" ] || exit 0
+
+# The Rust suite as cargo itself runs it, doc tests included. A push runs the same tests once, in the
+# coverage step, so this is the plain run's one place (DV.DIVOOMDSUITETWICE): before anything is built or
+# tagged, and a red test ends the release here.
+info "running the plain Rust test suite"
+./scripts/ble_free_after.sh cargo test --locked
 
 # ── 1. build DMG ────────────────────────────────────────────────────────────
 if [ "$SKIP_BUILD" -eq 1 ] && [ -f "$DMG" ]; then
