@@ -74,6 +74,7 @@ These are lessons paid for in real shipped bugs; don't relearn them.
   `--kill-daemon`) that the UI says so when the backend goes away. A green test
   suite is not an answer to this question — v0.28.1 shipped a daemon-killing
   crash past 2961 passing tests, and this script found it in twenty minutes.
+- **Pictures of the page** come from `python3 tools/capture_ui.py --out DIR`: every tab, light and dark, no daemon.
 - **Build discipline**: delete dead code; document the decision, not just the
   code; foundation before cutover; test before you trust.
 

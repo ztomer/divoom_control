@@ -34,6 +34,7 @@
 - **`scripts/ci_local.sh`** — the full CI-equivalent gate; run before pushing.
 - **`scripts/gui_pov.py`** — drive the real GUI against a real daemon and report
   what a user would see. Use before calling anything user-facing "done".
+- **`tools/capture_ui.py`** — pictures of the page: every tab, light and dark, over an invented fleet, no daemon.
 - **[connection-dot-states.png](connection-dot-states.png)** — the connection
   dot's six states (disconnected, connecting, linked per transport, degraded),
   in colour and in greyscale. It is a tool's output, not a screenshot:

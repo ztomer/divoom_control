@@ -8,6 +8,7 @@ method not given in ``api`` answers ``'{}'`` to a ``get_*`` and
 from __future__ import annotations
 
 import contextlib
+import json
 from pathlib import Path
 
 from tests.support import page_clock
@@ -15,12 +16,21 @@ from tests.support.browser import add_init_js, eval_js, install_toast_recorder, 
 
 INDEX_HTML = Path(__file__).resolve().parents[2] / "divoom_gui" / "web_ui" / "index.html"
 PANEL = "E9:DITOO"
+#: What the daemon says of ``PANEL`` (``get_panels``).
+_FACTS = {
+    "mac": PANEL,
+    "connected": True,
+    "selected": True,
+    "model": "DitooPlus",
+    "width": 16,
+    "height": 16,
+    "model_source": "name",
+    "features": {"speaker": True},
+}
 
 _BRIDGE = """
 window.__calls = [];
-window.__api = { get_panels: () => JSON.stringify({ok: true, panels: [
-    {mac: '%PANEL%', connected: true, selected: true, model: 'DitooPlus', width: 16, height: 16,
-     model_source: 'name', features: {speaker: true}}]}),
+window.__api = { get_panels: () => JSON.stringify({ok: true, panels: %PANELS%}),
   get_panel_levels: mac => JSON.stringify({ok: true, mac, brightness: 50, volume: 7}) };
 Object.assign(window.__api, %API%);
 window.pywebview = { api: new Proxy({}, { get: (_t, name) => (...args) => {
@@ -30,7 +40,16 @@ window.pywebview = { api: new Proxy({}, { get: (_t, name) => (...args) => {
 }})};
 """
 
-_READY = (
+
+def bridge_js(api: str = "{}", panels: list[dict] | None = None) -> str:
+    """The fake bridge, to add before the page loads: it answers for ``panels`` (``PANEL``
+    alone unless given) and for the methods in ``api``, a JS object. ``tools/capture_ui.py``
+    draws its pictures over the same one."""
+    return _BRIDGE.replace("%PANELS%", json.dumps(panels or [_FACTS])).replace("%API%", api)
+
+
+#: The page's scripts have run and its controls are there.
+READY = (
     "() => !!window.Divoom?.onOwnedDevices && !!window.SpatialStage && !!window.ChannelSettings"
     " && !!document.getElementById('sync-time-btn')"
 )
@@ -50,10 +69,10 @@ async def open_page(api: str = "{}", *, viewport: tuple[int, int] = (1280, 900),
             page = await browser.new_page(viewport={"width": viewport[0], "height": viewport[1]})
             if held_ms:
                 await page_clock.install(page, held_ms=held_ms)
-            await add_init_js(page, _BRIDGE.replace("%PANEL%", PANEL).replace("%API%", api))
+            await add_init_js(page, bridge_js(api))
             await install_toast_recorder(page)
             await page.goto(f"file://{INDEX_HTML}")
-            await wait_js(page, _READY)
+            await wait_js(page, READY)
             await eval_js(
                 page,
                 """(mac) => { window.Divoom.onOwnedDevices({type: 'owned_devices', devices: [

@@ -158,14 +158,14 @@ def require_browser(*, opted_in: bool = False) -> None:
         pytest.skip("camoufox browser not downloaded — run: python3 -m camoufox fetch")
 
 
-async def launch(p, *, opted_in: bool = False, network: bool = False):
+async def launch(p, *, opted_in: bool = False, network: bool = False, webgl: bool = True):
     """The e2e browser: a handle on the session's one, a fresh context per test.
 
     Hermetic unless ``network`` (``scripts/gui_pov.py``: real fonts; its own browser). Calls :func:`require_browser` itself (see :func:`launch_sync`);
-    a failed launch is ``BrowserLaunchFailed``."""
+    a failed launch is ``BrowserLaunchFailed``. ``webgl=False``: no second browser, to read the GPU."""
     require_browser(opted_in=opted_in)
     if opted_in or network:  # not a test: its own browser, its own run
-        return await launch_async(lambda: p.firefox.launch(**launch_options_for(network=network, launching=True)))
+        return await launch_async(lambda: p.firefox.launch(**launch_options_for(network=network, launching=webgl)))
     return await shared_browser()  # one per session, a fresh context each (browser_shared.py)
 
 
