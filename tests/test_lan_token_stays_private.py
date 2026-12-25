@@ -41,7 +41,7 @@ def test_no_caller_logs_the_token_it_was_given(home, every_log_line):  # noqa: F
             return {"success": False, "connected": False}
 
     page, daemon = Page(), Daemon()
-    assert page.add_lan_device(IP, TOKEN) is True
+    assert page.add_lan_device(IP, TOKEN) == "added"
     page.load_lan_devices()
     assert page._link(daemon, f"LAN:{IP}") is False
     assert page.delete_lan_device(IP) is True

@@ -360,6 +360,15 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
 
+    // What `add_lan_device` answers when it saved: the toast, its kind, the line
+    // under the fields and its colour. A new token is only saved here: a panel
+    // that is linked goes on with the old one until it connects again.
+    const LAN_SAVED = {
+        added: ip => [`Added Wi-Fi device: ${ip}`, "success", "Device registered successfully.", " success"],
+        corrected: ip => [`New token saved for ${ip}`, "success", "Token saved. It is used from the next connect.", " success"],
+        kept: ip => [`${ip} is already registered`, "info", "Already registered. Nothing was changed.", ""],
+    };
+
     const addLanBtn = document.getElementById("add-lan-btn");
     if (addLanBtn) {
         addLanBtn.addEventListener("click", () => {
@@ -375,10 +384,11 @@ document.addEventListener("DOMContentLoaded", () => {
             
             if (window.pywebview && window.pywebview.api) {
                 window.pywebview.api.add_lan_device(ip, token)
-                    .then(ok => {
-                        if (ok) {
-                            window.showToast(`Added Wi-Fi device: ${ip}`, "success");
-                            if (probeResult) { probeResult.textContent = "Device registered successfully."; probeResult.className = "lan-probe-result success"; }
+                    .then(done => {
+                        if (done) {
+                            const [toast, kind, line, look] = LAN_SAVED[done](ip);
+                            window.showToast(toast, kind);
+                            if (probeResult) { probeResult.textContent = line; probeResult.className = `lan-probe-result${look}`; }
                             if (ipInput) ipInput.value = "";
                             if (tokenInput) tokenInput.value = "0";
                             window.loadLanDevices();

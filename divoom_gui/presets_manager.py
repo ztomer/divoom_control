@@ -159,21 +159,34 @@ class PresetsManagerMixin:
             logger.error(f"Failed to load LAN devices: {e}")
             return json.dumps([])
 
-    def add_lan_device(self, ip: str, token: int) -> bool:
+    def add_lan_device(self, ip: str, token: int) -> str:
+        """Save a Wi-Fi panel, and answer what that did: "added", "corrected"
+        (a saved panel got another token), "kept" (nothing to change), or ""
+        when it could not be saved. The page sends 0 for an empty token field,
+        so 0 never replaces a saved token."""
         logger.info(f"GUI Action: Adding LAN device ip={ip} ({'token given' if token else 'no token'})...")
+        done = "added"
         try:
 
             def add(presets: dict) -> dict:
+                nonlocal done
                 devices = presets.get("lan_devices") or []
-                if not any(d.get("ip") == ip for d in devices):
+                saved = [d for d in devices if d.get("ip") == ip]
+                if not saved:
                     devices.append({"ip": ip, "token": token})
+                elif token and any(d.get("token") != token for d in saved):
+                    done = "corrected"
+                    for d in saved:
+                        d["token"] = token
+                else:
+                    done = "kept"
                 return {**presets, "lan_devices": devices}
 
             store_file.change(self._get_presets_file(), add)
-            return True
+            return done
         except Exception as e:
             logger.error(f"Failed to add LAN device: {e}")
-            return False
+            return ""
 
     def delete_lan_device(self, ip: str) -> bool:
         logger.info(f"GUI Action: Deleting LAN device ip={ip}...")

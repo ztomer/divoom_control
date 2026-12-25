@@ -81,12 +81,14 @@ def _is_rows(value: Any) -> bool:
     return isinstance(value, list) and all(isinstance(row, dict) for row in value)
 
 
-#: Each store: what it holds when it is missing, and its shape.
+#: Each store: what it holds when it is missing, and its shape. In the order a
+#: restore writes them: the daemon drops a place in the layout when neither the
+#: found panels nor the links name its panel, so the layout comes last.
 STORES: dict[str, tuple[Callable[[], Any], Callable[[Any], bool]]] = {
     "presets.json": (dict, _is_presets),
     "discovered_devices.json": (list, _is_rows),
-    "topology.json": (dict, _is_layout),
     "links.json": (dict, _is_links),
+    "topology.json": (dict, _is_layout),
 }
 
 _said: dict[Path, str] = {}

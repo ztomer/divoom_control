@@ -349,7 +349,7 @@ class TestGuiApiWallMedia(GuiApiTestBase):
                 presets = Path(d) / "presets.json"
                 with patch.object(self.api, "_get_presets_file", return_value=presets):
                     # Add device
-                    self.assertTrue(self.api.add_lan_device("192.168.1.100", 123))
+                    self.assertEqual(self.api.add_lan_device("192.168.1.100", 123), "added")
 
                     # Load devices
                     devices = json.loads(self.api.load_lan_devices())

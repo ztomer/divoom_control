@@ -282,22 +282,23 @@ def test_add_lan_device_starts_fresh_beside_the_kept_corrupt_file(home):
     presets_file = cfg_dir / "presets.json"
     presets_file.write_text("not json", encoding="utf-8")
     h = Host()
-    assert h.add_lan_device("1.2.3.4", 1) is True
+    assert h.add_lan_device("1.2.3.4", 1) == "added"
     data = json.loads(presets_file.read_text(encoding="utf-8"))
     assert data["lan_devices"] == [{"ip": "1.2.3.4", "token": 1}]
     assert [p.read_text(encoding="utf-8") for p in cfg_dir.glob("presets.damaged-*.json")] == ["not json"]
 
 
-def test_add_lan_device_skips_duplicate_ip(home):
-    """any(...) True arm: existing ip is not appended again (229->231)."""
+def test_add_lan_device_gives_a_saved_ip_the_new_token(home):
+    """One row for each address. It used to keep the old token, so a corrected
+    one was thrown away (DV.TOKENCORRECTED)."""
     tmp_path = home
     cfg_dir = _cfg_dir(tmp_path)
     presets_file = cfg_dir / "presets.json"
     presets_file.write_text(json.dumps({"lan_devices": [{"ip": "1.2.3.4", "token": 1}]}), encoding="utf-8")
     h = Host()
-    assert h.add_lan_device("1.2.3.4", 999) is True
+    assert h.add_lan_device("1.2.3.4", 999) == "corrected"
     data = json.loads(presets_file.read_text(encoding="utf-8"))
-    assert data["lan_devices"] == [{"ip": "1.2.3.4", "token": 1}]  # unchanged
+    assert data["lan_devices"] == [{"ip": "1.2.3.4", "token": 999}]
 
 
 def test_add_lan_device_appends_new_ip(home):
@@ -307,16 +308,16 @@ def test_add_lan_device_appends_new_ip(home):
     presets_file = cfg_dir / "presets.json"
     presets_file.write_text(json.dumps({"lan_devices": [{"ip": "1.2.3.4", "token": 1}]}), encoding="utf-8")
     h = Host()
-    assert h.add_lan_device("5.6.7.8", 2) is True
+    assert h.add_lan_device("5.6.7.8", 2) == "added"
     data = json.loads(presets_file.read_text(encoding="utf-8"))
     assert {"ip": "5.6.7.8", "token": 2} in data["lan_devices"]
     assert len(data["lan_devices"]) == 2
 
 
-def test_add_lan_device_exception_returns_false(home, monkeypatch):
+def test_add_lan_device_exception_answers_nothing(home, monkeypatch):
     monkeypatch.setattr(store_file, "atomic_write_text", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("fail")))
     h = Host()
-    assert h.add_lan_device("1.2.3.4", 1) is False
+    assert h.add_lan_device("1.2.3.4", 1) == ""
 
 
 # ── delete_lan_device (lines 243-255) ──────────────────────────────────────

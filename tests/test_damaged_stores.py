@@ -17,6 +17,7 @@ from pathlib import Path
 
 import pytest
 
+from divoom_gui import store_file
 from divoom_gui.scanner_mixin import ScannerMixin
 from tests.support.presets_manager_common import Host, _cfg_dir, home  # noqa: F401
 
@@ -189,6 +190,82 @@ def test_a_backup_with_one_bad_part_restores_nothing(home, tmp_path, caplog):  #
     assert (folder / "presets.json").read_text(encoding="utf-8") == '{"Mine": {}}'
     assert not (folder / "topology.json").exists()
     assert "topology" in caplog.text
+
+
+def _files(folder):
+    return {p.name: p.read_bytes() for p in folder.iterdir()}
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"config_ini": None},
+        {"config_ini": 5},
+        {"config_ini": "password = planted-secret"},  # no section: the app's own reader refuses it
+        {"config_ini": "[a]\nb = \ud800"},  # text no UTF-8 file can hold
+        {"alarms": "x"},
+        {"hotchannel": [1]},
+        {"hotchannel": {"interval": float("inf")}},
+        {"notification_routing": {"mail": 1}},
+        {"notification_routing": [1]},
+        {"links": {"links": [], "x": float("nan")}},
+    ],
+)
+def test_no_bad_part_of_a_backup_changes_a_file(home, tmp_path, caplog, bad):  # noqa: F811
+    folder = _cfg_dir(home)
+    (folder / "presets.json").write_text('{"Mine": {}}', encoding="utf-8")
+    (folder / "config.ini").write_text("[a]\nb = mine\n", encoding="utf-8")
+    (folder / "topology.json").write_text("{", encoding="utf-8")  # damaged: not even put aside
+    before = _files(folder)
+    backup = tmp_path / "bad.json"
+    backup.write_text(json.dumps({"presets": {"Other": {}}, "topology": {}, "alarms": {}} | bad), encoding="utf-8")
+    assert App()._import_settings_from_path(str(backup)) is False
+    assert _files(folder) == before
+    assert next(iter(bad)) in caplog.text, "the log names the part"
+    assert "planted-secret" not in caplog.text
+
+
+def test_a_file_that_is_not_a_backup_is_not_restored(home, tmp_path):  # noqa: F811
+    backup = tmp_path / "list.json"
+    backup.write_text("[]", encoding="utf-8")
+    assert App()._import_settings_from_path(str(backup)) is False
+
+
+def test_a_backup_holds_no_part_a_restore_would_refuse(home, tmp_path, caplog):  # noqa: F811
+    folder = _cfg_dir(home)
+    (folder / "hotchannel.json").write_text("[]", encoding="utf-8")
+    (folder / "alarms.json").write_text("{}", encoding="utf-8")
+    backup = tmp_path / "backup.json"
+    assert App()._export_settings_to_path(str(backup)) is True
+    assert json.loads(backup.read_text(encoding="utf-8")) == {"alarms": {}}
+    assert "hotchannel" in caplog.text
+
+    # A store or the account's file is never left out in silence. 1e999 reads
+    # as a number no JSON can hold.
+    for name, text in (("config.ini", "password = planted-secret"), ("presets.json", '{"x": 1e999}')):
+        (folder / name).write_text(text, encoding="utf-8")
+        assert App()._export_settings_to_path(str(tmp_path / "second.json")) is False
+        assert not (tmp_path / "second.json").exists()
+        (folder / name).unlink()
+    assert "planted-secret" not in caplog.text
+
+
+def test_a_restore_writes_the_panels_before_their_places(home, tmp_path, monkeypatch):  # noqa: F811
+    """The daemon drops the place of a panel that neither the links nor the
+    found panels name, and it may read between two writes."""
+    folder = _cfg_dir(home)
+    backup = tmp_path / "backup.json"
+    backup.write_text(json.dumps({key: value for key, (_, value) in STORES.items()}), encoding="utf-8")
+    write, there = store_file.atomic_write_text, []
+
+    def writing(path, text):
+        if path.name == "topology.json":
+            there.extend(p.name for p in folder.iterdir())
+        write(path, text)
+
+    monkeypatch.setattr(store_file, "atomic_write_text", writing)
+    assert App()._import_settings_from_path(str(backup)) is True
+    assert {"links.json", "discovered_devices.json"} <= set(there)
 
 
 @pytest.mark.parametrize("direction", ["export", "import"])

@@ -85,7 +85,7 @@ def test_export_settings_to_path_all_optional_files_present(home, tmp_path):
     (cfg_dir / "config.ini").write_text("[a]\nb = c\n", encoding="utf-8")
     (cfg_dir / "alarms.json").write_text(json.dumps({"a": 1}), encoding="utf-8")
     (cfg_dir / "hotchannel.json").write_text(json.dumps({"h": 1}), encoding="utf-8")
-    (cfg_dir / "notification_routing.json").write_text(json.dumps({"r": 1}), encoding="utf-8")
+    (cfg_dir / "notification_routing.json").write_text(json.dumps([["r", 1]]), encoding="utf-8")
 
     h = Host()
     target = tmp_path / "out2.json"
@@ -96,7 +96,7 @@ def test_export_settings_to_path_all_optional_files_present(home, tmp_path):
         "config_ini": "[a]\nb = c\n",
         "alarms": {"a": 1},
         "hotchannel": {"h": 1},
-        "notification_routing": {"r": 1},
+        "notification_routing": [["r", 1]],
     }
 
 
@@ -185,7 +185,7 @@ def test_import_settings_from_path_restores_all_keys(home, tmp_path):
                 "config_ini": "[a]\nb = c\n",
                 "alarms": {"a": 1},
                 "hotchannel": {"h": 1},
-                "notification_routing": {"r": 1},
+                "notification_routing": [["r", 1]],
             }
         ),
         encoding="utf-8",
@@ -199,7 +199,7 @@ def test_import_settings_from_path_restores_all_keys(home, tmp_path):
     assert (cfg_dir / "config.ini").read_text(encoding="utf-8") == "[a]\nb = c\n"
     assert json.loads((cfg_dir / "alarms.json").read_text(encoding="utf-8")) == {"a": 1}
     assert json.loads((cfg_dir / "hotchannel.json").read_text(encoding="utf-8")) == {"h": 1}
-    assert json.loads((cfg_dir / "notification_routing.json").read_text(encoding="utf-8")) == {"r": 1}
+    assert json.loads((cfg_dir / "notification_routing.json").read_text(encoding="utf-8")) == [["r", 1]]
 
 
 def test_import_settings_from_path_missing_keys_skips_all_writes(home, tmp_path):

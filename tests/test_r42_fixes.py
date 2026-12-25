@@ -145,7 +145,7 @@ def test_settings_export_import_roundtrip(tmp_path, monkeypatch):
     (cfg_dir / "config.ini").write_text("[test_section]\nkey = value", encoding="utf-8")
     (cfg_dir / "alarms.json").write_text(json.dumps([{"alarm": 1}]), encoding="utf-8")
     (cfg_dir / "hotchannel.json").write_text(json.dumps({"hot": "channel"}), encoding="utf-8")
-    (cfg_dir / "notification_routing.json").write_text(json.dumps({"routing": []}), encoding="utf-8")
+    (cfg_dir / "notification_routing.json").write_text(json.dumps([["mail", 1]]), encoding="utf-8")
 
     class Host(PresetsManagerMixin):
         pass
@@ -164,7 +164,7 @@ def test_settings_export_import_roundtrip(tmp_path, monkeypatch):
     assert backup_data["config_ini"] == "[test_section]\nkey = value"
     assert backup_data["alarms"] == [{"alarm": 1}]
     assert backup_data["hotchannel"] == {"hot": "channel"}
-    assert backup_data["notification_routing"] == {"routing": []}
+    assert backup_data["notification_routing"] == [["mail", 1]]
 
     # Clean target files and test import
     (cfg_dir / "presets.json").unlink()
