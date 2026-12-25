@@ -33,10 +33,12 @@ def _declared() -> dict[str, str]:
 
 
 def test_the_push_is_told_of_the_command():
-    assert _declared() == {
-        "GOH_CAPTURE": "python3 tools/capture_ui.py",
-        "GOH_CAPTURE_CONTENT": "0.17,0.30,1,0.95",
-    }
+    """And of the box the real set is judged in below. That test runs in the browser step, whose
+    scope leaves .gatesrc out, so it takes the box from the tool and this one compares them."""
+    declared = _declared()
+    assert declared.pop("GOH_CAPTURE_CONTENT", None), "the push would judge goh's default box"
+    assert declared == {"GOH_CAPTURE": "python3 tools/capture_ui.py"}
+    assert tuple(float(v) for v in _declared()["GOH_CAPTURE_CONTENT"].split(",")) == capture_ui.CONTENT
 
 
 class _Page:
@@ -213,7 +215,7 @@ def test_the_seams_skip_is_a_red_exit_here(monkeypatch, tmp_path, faked, capsys)
 
 @pytest.mark.asyncio
 async def test_the_real_set_is_whole_and_no_picture_is_blank(monkeypatch, tmp_path):
-    """Judged as the push judges it: goh's own ink rule over the box .gatesrc names."""
+    """Judged as the push judges it: goh's own ink rule over the tab's own area."""
     require_browser()
     goh = Path(os.environ["GOH_DIR"])  # tests/conftest.py names it when nobody has
     if not (goh / "checks" / "_capture_ink.py").is_file():
@@ -224,11 +226,10 @@ async def test_the_real_set_is_whole_and_no_picture_is_blank(monkeypatch, tmp_pa
 
     drawn = await capture_ui.capture()
     assert set(drawn) == WHOLE_SET
-    box = tuple(float(v) for v in _declared()["GOH_CAPTURE_CONTENT"].split(","))
     blank = []
     for name, png in drawn.items():
         (tmp_path / name).write_bytes(png)
-        if ink.judge(str(tmp_path / name), box).blank:
+        if ink.judge(str(tmp_path / name), capture_ui.CONTENT).blank:
             blank.append(name)
     assert blank == []
     same = [tab for tab in TABS if drawn[f"{tab}-light.png"] == drawn[f"{tab}-dark.png"]]

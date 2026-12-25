@@ -37,6 +37,9 @@ INDEX_HTML = REPO / "divoom_gui" / "web_ui" / "index.html"
 THEMES = ("light", "dark")
 #: The window the app opens (divoom_gui/gui_main.py).
 WINDOW = {"width": 1080, "height": 768}
+#: The tab's own area of a picture (x0, y0, x1, y1), where the push looks for ink: .gatesrc says it
+#: as GOH_CAPTURE_CONTENT, and tests/test_capture_ui.py holds the two equal.
+CONTENT = (0.17, 0.30, 1.0, 0.95)
 #: What one press or load may take before the set is given up: the push allows the whole run 300 s.
 STEP_MS = 30_000
 
