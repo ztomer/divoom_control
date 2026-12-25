@@ -6,15 +6,20 @@
 //! painted over the agent on its next tick. A crashed agent left its frame
 //! up forever. Every case drives the real dispatcher against the mock
 //! transport, which records each command the daemon sends.
+//!
+//! The two that wait for a tick or for a lease's end run on tokio's paused
+//! clock: it moves only when every task here is waiting for it.
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use base64::Engine;
+use divoomd::command_queue::CommandQueue;
 use divoomd::daemon::{Daemon, DeviceTransport};
 use divoomd::protocol::make_request;
 use divoomd::socket_server::Handler;
 use serde_json::{json, Value};
+use tokio::sync::oneshot;
 
 const MAC: &str = "LEASE_A";
 
@@ -160,7 +165,7 @@ async fn while_leased_only_the_holder_draws_and_others_hear_who() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn the_widget_pauses_under_a_lease_and_comes_back_when_it_ends() {
     let d = daemon().await;
     let idle = sent(&d).await;
@@ -214,7 +219,7 @@ async fn the_widget_pauses_under_a_lease_and_comes_back_when_it_ends() {
     let _ = ask(&d, "live_job_stop", json!({ "mac": MAC, "kind": "sysmon" })).await;
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn an_unrenewed_lease_ends_itself_and_a_renewed_one_does_not() {
     let d = daemon().await;
     let mut rx = d.subscribe().expect("daemon broadcasts");
@@ -257,11 +262,36 @@ async fn an_unrenewed_lease_ends_itself_and_a_renewed_one_does_not() {
     assert_eq!(states, ["acquired", "expired"], "the bus says so");
 }
 
+/// Keep the panel's link busy until the returned sender is used; returns once the
+/// item that does it is the one running.
+async fn busy_link(queue: &CommandQueue, token: Option<String>) -> oneshot::Sender<()> {
+    let (free, freed) = oneshot::channel::<()>();
+    let (began, running) = oneshot::channel::<()>();
+    drop(queue.submit(token, async move {
+        let _ = began.send(());
+        let _ = freed.await;
+    }));
+    running.await.expect("the head of the queue runs");
+    free
+}
+
+/// Wait until `n` items stand in the queue behind the one running.
+async fn queued(queue: &CommandQueue, n: usize) {
+    let all = async {
+        while queue.pending() < n {
+            tokio::task::yield_now().await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(20), all)
+        .await
+        .expect("every frame queued behind the busy link");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn leased_frames_conflate_on_a_slow_link() {
-    // A slow link, simulated by a long item at the head of the panel's
-    // queue: five frames queue up behind it. Each later frame replaces the
-    // earlier ones whole, so only the newest is drawn.
+    // A slow link, simulated by an item at the head of the panel's queue that
+    // ends when the test says so: five frames queue up behind it. Each later
+    // frame replaces the earlier ones whole, so only the newest is drawn.
     let d = daemon().await;
     let token = acquire(&d, 30_000).await;
     let queue = d
@@ -274,10 +304,7 @@ async fn leased_frames_conflate_on_a_slow_link() {
         .expect("linked")
         .queue
         .clone();
-    let slow = queue.submit(
-        Some(token.clone()),
-        tokio::time::sleep(Duration::from_millis(400)),
-    );
+    let slow = busy_link(&queue, Some(token.clone())).await;
 
     let before = sent(&d).await;
     let calls: Vec<_> = (0..5)
@@ -287,7 +314,8 @@ async fn leased_frames_conflate_on_a_slow_link() {
             tokio::spawn(async move { call(&d, "show_image", Some(&t), frame(16)).await })
         })
         .collect();
-    let _ = slow.await;
+    queued(&queue, 5).await;
+    slow.send(()).expect("the link is still busy");
     let mut drawn = 0;
     let mut skipped = 0;
     for c in calls {
@@ -312,14 +340,15 @@ async fn leased_frames_conflate_on_a_slow_link() {
     // The same holds with no lease at all: the GUI's pushes conflate too.
     let r = ask(&d, "lease_release", json!({ "token": token })).await;
     assert_eq!(r["success"], json!(true), "{r}");
-    let slow = queue.submit(None, tokio::time::sleep(Duration::from_millis(400)));
+    let slow = busy_link(&queue, None).await;
     let calls: Vec<_> = (0..3)
         .map(|_| {
             let d = d.clone();
             tokio::spawn(async move { call(&d, "show_image", None, frame(16)).await })
         })
         .collect();
-    let _ = slow.await;
+    queued(&queue, 3).await;
+    slow.send(()).expect("the link is still busy");
     let mut superseded = 0;
     for c in calls {
         let r = c.await.expect("joined");

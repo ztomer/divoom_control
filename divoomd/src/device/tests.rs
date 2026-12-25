@@ -224,7 +224,7 @@ async fn a_forgotten_panel_takes_no_job_activity_or_lease() {
     let lease = crate::device::lease::Lease {
         token: "t".into(),
         holder: "agent".into(),
-        expires: std::time::Instant::now() + std::time::Duration::from_secs(60),
+        expires: tokio::time::Instant::now() + std::time::Duration::from_secs(60),
         generation: 1,
         channel: None,
     };

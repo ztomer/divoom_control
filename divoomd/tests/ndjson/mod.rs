@@ -11,13 +11,12 @@
 use std::time::Duration;
 
 use serde_json::Value;
-use tokio::io::AsyncReadExt;
-use tokio::net::UnixStream;
+use tokio::io::{AsyncRead, AsyncReadExt};
 
 /// The next whole line on `stream` as JSON; `None` when EOF, a read error or
 /// the deadline comes first ("no line is coming"). A line that is not JSON
 /// panics with the line: that is a server defect, not "nothing yet".
-pub async fn next_line(stream: &mut UnixStream, limit: Duration) -> Option<Value> {
+pub async fn next_line(stream: &mut (impl AsyncRead + Unpin), limit: Duration) -> Option<Value> {
     let deadline = tokio::time::Instant::now() + limit;
     let mut line = Vec::new();
     loop {

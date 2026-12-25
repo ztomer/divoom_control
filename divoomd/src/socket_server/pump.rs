@@ -7,7 +7,7 @@ use std::time::Duration;
 use serde_json::Value;
 use tokio::io::AsyncReadExt;
 
-use super::{write_line, LAG_BUDGET, WRITE_TIMEOUT};
+use super::{write_line, Handler, LAG_BUDGET};
 use crate::subscriptions::Registry;
 
 /// Serve one subscription until the client leaves, goes quiet, falls too far
@@ -16,18 +16,21 @@ use crate::subscriptions::Registry;
 /// Idle watchdog: a subscriber that receives no events for `idle_timeout` is
 /// dropped (releasing its permit), so a silent client cannot pin a slot
 /// forever. Any delivered event resets it.
-pub(super) async fn pump_events<S>(
+pub(super) async fn pump_events<S, H>(
     stream: &mut S,
     rx: &mut tokio::sync::broadcast::Receiver<Value>,
     lease: &crate::subscriptions::Lease,
     subscriptions: &Registry,
     tracked: &crate::connections::Tracked,
     idle_timeout: Duration,
-    conflated: Option<&crate::events::Events>,
+    handler: &H,
 ) -> std::io::Result<()>
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
+    H: Handler,
 {
+    let conflated = handler.events();
+    let limit = handler.write_timeout();
     let mut tmp = [0u8; 4096];
     // Idle watchdog: a subscriber that receives no events for
     // `idle_timeout` is dropped (releasing its permit), so a silent
@@ -57,8 +60,8 @@ where
                     Ok(event) => {
                         // Bounded: a peer that stops reading is
                         // disconnected, never allowed to stall
-                        // this task (see WRITE_TIMEOUT).
-                        match write_line(stream, &event).await {
+                        // this task (see `write_timeout`).
+                        match write_line(stream, &event, limit).await {
                             Ok(()) => {}
                             Err(e)
                                 if e.kind()
@@ -66,8 +69,7 @@ where
                             {
                                 eprintln!(
                                     "divoomd: subscriber did not drain a write \
-                                     within {}s; dropping it",
-                                    WRITE_TIMEOUT.as_secs()
+                                     within {limit:?}; dropping it"
                                 );
                                 break;
                             }
@@ -82,13 +84,12 @@ where
                         // truth. Re-attach at the tail and send the
                         // latest value of every key, in publish order:
                         // no hole to report and nothing to drop for.
-                        let latest = conflated.map_or_default(|bus| bus.resync(rx));
+                        let latest = conflated.as_deref().map_or_default(|bus| bus.resync(rx));
                         for event in &latest {
-                            if write_line(stream, event).await.is_err() {
+                            if write_line(stream, event, limit).await.is_err() {
                                 eprintln!(
                                     "divoomd: subscriber did not drain its resync \
-                                     within {}s; dropping it",
-                                    WRITE_TIMEOUT.as_secs()
+                                     within {limit:?}; dropping it"
                                 );
                                 return Ok(());
                             }
@@ -106,7 +107,7 @@ where
                             "dropped": n,
                             "dropped_total": dropped,
                         });
-                        let _ = write_line(stream, &gap).await;
+                        let _ = write_line(stream, &gap, limit).await;
                         if dropped > LAG_BUDGET {
                             eprintln!(
                                 "divoomd: subscriber lost {dropped} events \
@@ -141,7 +142,7 @@ where
                         "reason": "subscription slot reclaimed after inactivity; reconnect to continue",
                     })
                 };
-                let _ = write_line(stream, &notice).await;
+                let _ = write_line(stream, &notice, limit).await;
                 break;
             }
         }

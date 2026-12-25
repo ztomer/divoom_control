@@ -19,6 +19,11 @@
 //! `scripts/build_libdivoom.sh` on every platform) has encoded it. The
 //! encoder assertion below is deliberate: without it every count reads zero,
 //! which is the pass condition for half the scenarios.
+//!
+//! A scenario that waits runs on tokio's paused clock: the clock moves only when
+//! every task here is waiting for it, so a wait across a job's tick costs no real
+//! time and never ends before the job has had its turn. The panels are mocks in
+//! this process, so there is no outside event for the clock to outrun.
 use divoomd::protocol::make_request;
 use divoomd::socket_server::Handler;
 use serde_json::json;
@@ -27,7 +32,7 @@ use std::time::Duration;
 mod live_jobs_support;
 use live_jobs_support::*;
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn stop_is_a_fence_even_for_a_frame_already_queued() {
     // The failure mode: the job's push is already sitting in the device
     // queue (behind a busy device) when the job is stopped. Aborting the
@@ -70,7 +75,7 @@ async fn stop_is_a_fence_even_for_a_frame_already_queued() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_macless_device_call_shares_the_live_jobs_queue() {
     // The GUI's device_call carries no mac. If it rides a different queue
     // from the live job pushing to the same physical device, the two
@@ -119,7 +124,7 @@ async fn one_live_widget_per_screen() {
     stop_job(&d, "DEV_A", "stocks").await;
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn start_stop_churn_leaks_nothing_and_leaves_the_device_quiet() {
     let d = daemon_with_mock("DEV_A").await;
     for _ in 0..25 {
@@ -138,10 +143,10 @@ async fn start_stop_churn_leaks_nothing_and_leaves_the_device_quiet() {
         "disconnected device still has jobs"
     );
     // Whatever landed during the churn is done; from here the device must
-    // stay silent.
+    // stay silent, across a whole tick of any job that was left behind.
     tokio::time::sleep(Duration::from_millis(300)).await;
     let settled = sent_count(&d, "DEV_A").await;
-    tokio::time::sleep(Duration::from_millis(1200)).await;
+    tokio::time::sleep(Duration::from_millis(5500)).await;
     assert_eq!(
         sent_count(&d, "DEV_A").await,
         settled,
@@ -149,7 +154,7 @@ async fn start_stop_churn_leaks_nothing_and_leaves_the_device_quiet() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn disconnect_stops_jobs_and_a_reconnect_gets_no_ghost_frame() {
     let d = daemon_with_mock("DEV_A").await;
     assert_eq!(
@@ -190,7 +195,7 @@ async fn disconnect_stops_jobs_and_a_reconnect_gets_no_ghost_frame() {
     stall.await.expect("the stall task ran");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_link_drop_keeps_the_widget_and_a_reconnect_resumes_it_cleanly() {
     // The identity/connection split: a BLE blip must not lose the user's
     // widget, but nothing queued on the dead link may land on the new one.
@@ -278,7 +283,7 @@ async fn owned_devices_lists_the_whole_fleet_not_just_the_newcomer() {
     assert_eq!(ids, vec!["DEV_A", "DEV_B"]);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn disconnecting_one_panel_leaves_the_others_streaming() {
     let d = daemon_with_mock("DEV_A").await;
     daemon_with_mock_on(&d, "DEV_B").await;
@@ -367,7 +372,7 @@ async fn owned_devices_never_invents_a_name() {
     }
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn every_pushed_live_frame_is_broadcast_with_its_pixels() {
     // The bench kept the old cover while the device had the new one,
     // because only a tab's poll refreshed the preview. A frame that

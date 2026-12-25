@@ -163,6 +163,12 @@ pub trait Handler: Send + Sync + 'static {
     fn budget(&self, req: &Request) -> Duration {
         crate::deadlines::budget(&req.command)
     }
+    /// How long a peer may take to drain one write before it is dropped:
+    /// [`WRITE_TIMEOUT`]. A test stub gives a short one, so a stalled peer costs
+    /// it no real seconds.
+    fn write_timeout(&self) -> Duration {
+        WRITE_TIMEOUT
+    }
     /// The daemon's connection table, shared by every listener so
     /// `get_status` can say who holds the daemon. `None` (stub handlers)
     /// gives each listener a private one.
@@ -188,7 +194,8 @@ fn constant_time_eq(a: &str, b: &str) -> bool {
     result == 0
 }
 
-/// Write one NDJSON line to a client, bounded by [`WRITE_TIMEOUT`].
+/// Write one NDJSON line to a client, bounded by `limit`
+/// ([`Handler::write_timeout`], [`WRITE_TIMEOUT`] in the daemon).
 ///
 /// EVERY write to a client socket in this module goes through here, and
 /// `tools/check_bounded_writes.py` fails the build if a bare `write_all`
@@ -201,22 +208,23 @@ fn constant_time_eq(a: &str, b: &str) -> bool {
 ///
 /// A timeout surfaces as [`std::io::ErrorKind::TimedOut`] so a caller that
 /// wants to drop the peer rather than propagate can tell the two apart.
-pub(crate) async fn write_line<S>(stream: &mut S, msg: &Value) -> std::io::Result<()>
+pub(crate) async fn write_line<S>(
+    stream: &mut S,
+    msg: &Value,
+    limit: Duration,
+) -> std::io::Result<()>
 where
     S: tokio::io::AsyncWrite + Unpin,
 {
     // The socket's own refusals and a timed-out command's reply never pass
     // through a handler, so the code contract is checked here too (P5.10).
     crate::error_code::check_on_wire(msg);
-    tokio::time::timeout(WRITE_TIMEOUT, stream.write_all(&encode_message(msg)))
+    tokio::time::timeout(limit, stream.write_all(&encode_message(msg)))
         .await
         .unwrap_or_else(|_| {
             Err(std::io::Error::new(
                 std::io::ErrorKind::TimedOut,
-                format!(
-                    "peer did not drain a write within {}s",
-                    WRITE_TIMEOUT.as_secs()
-                ),
+                format!("peer did not drain a write within {limit:?}"),
             ))
         })
 }
@@ -249,6 +257,7 @@ where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
     H: Handler,
 {
+    let limit = handler.write_timeout();
     let mut buf: Vec<u8> = Vec::new();
     let mut tmp = [0u8; 4096];
     loop {
@@ -275,7 +284,7 @@ where
                         crate::protocol::ErrorCode::BadRequest,
                         &format!("bad request: {reason}"),
                     );
-                    write_line(&mut stream, &reply).await?;
+                    write_line(&mut stream, &reply, limit).await?;
                     continue;
                 }
             };
@@ -284,7 +293,7 @@ where
                     crate::protocol::ErrorCode::BadRequest,
                     "bad request: expected an object with a 'command' string",
                 );
-                write_line(&mut stream, &reply).await?;
+                write_line(&mut stream, &reply, limit).await?;
                 continue;
             };
             if require_auth {
@@ -292,7 +301,7 @@ where
                 let server_token = token.as_deref().unwrap_or("");
                 if server_token.is_empty() || !constant_time_eq(supplied, server_token) {
                     let reply = err_code(ErrorCode::Unauthorized, "unauthorized");
-                    write_line(&mut stream, &reply).await?;
+                    write_line(&mut stream, &reply, limit).await?;
                     continue;
                 }
             }
@@ -311,12 +320,12 @@ where
                             "too many active subscriptions; every slot is held by a \
                              client that is demonstrably still active",
                         );
-                        write_line(&mut stream, &reply).await?;
+                        write_line(&mut stream, &reply, limit).await?;
                         continue;
                     };
                     tracked.mark_subscription();
                     let initial = handler.initial_status();
-                    write_line(&mut stream, &initial).await?;
+                    write_line(&mut stream, &initial, limit).await?;
                     pump_events(
                         &mut stream,
                         &mut rx,
@@ -324,14 +333,14 @@ where
                         &subscriptions,
                         &tracked,
                         idle_timeout,
-                        handler.events().as_deref(),
+                        handler.as_ref(),
                     )
                     .await?;
                     return Ok(());
                 }
                 {
                     let reply = err_code(ErrorCode::Unsupported, "subscriptions not supported");
-                    write_line(&mut stream, &reply).await?;
+                    write_line(&mut stream, &reply, limit).await?;
                     continue;
                 }
             }
@@ -342,7 +351,7 @@ where
                 .await
                 .unwrap_or_else(|_| crate::deadlines::exceeded(&command, budget));
             tracked.running(None);
-            write_line(&mut stream, &reply).await?;
+            write_line(&mut stream, &reply, limit).await?;
         }
     }
 }

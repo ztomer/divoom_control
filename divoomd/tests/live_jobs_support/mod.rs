@@ -86,15 +86,15 @@ pub async fn wait_until(budget: Duration, cond: impl Fn() -> bool) -> bool {
     }
 }
 
-/// The CI runner's stall, made deterministic: block this runtime's ONE
-/// thread from just before a 5 s job tick falls due until well after it,
-/// so the tick and whatever the test body waits on come due in the same
+/// The CI runner's stall, made deterministic, on the paused clock: from just
+/// before a 5 s job tick falls due until well after it, time passes and no task
+/// runs, so the tick and whatever the test body waits on come due in the same
 /// turn. A scenario whose order rests on a clock gap between two deadlines
 /// goes red under this every time; one ordered by an event does not.
 pub fn runtime_stall_across_the_next_tick() -> tokio::task::JoinHandle<()> {
     tokio::spawn(async {
         tokio::time::sleep(Duration::from_millis(4900)).await;
-        std::thread::sleep(Duration::from_millis(600));
+        tokio::time::advance(Duration::from_millis(600)).await;
     })
 }
 

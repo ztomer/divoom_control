@@ -6,6 +6,8 @@ shipped milestone (per the project planning docs).
 
 ## Unreleased
 
+- **The Rust tests no longer wait out real seconds (DV.RUSTSLEEPTESTS).** Four of the daemon's test programs slept through the limits and ticks they are about: the unit tests 12.0 s, the live widgets 10.6 s, the client that stops reading 10.2 s, the screen lease 6.2 s. They run on a clock that jumps to the next wait now, or wait for the event itself, and take 1.7, 0.1, 0.3 and 0.1 s; the slowest program left takes 2.4 s. How long a client may stall one write is asked of the request handler, so a test can give a short limit; the daemon's stays 10 s, and a test holds that. A lease ends by the same clock its watcher sleeps by. All 906 tests are kept and 7 are new; `cargo test --locked` runs in 15.6 s, from 50.5 s.
+
 ## v0.49.0 — A damaged settings file or a bad backup loses nothing; a corrected Wi-Fi token is kept and shown nowhere; names from the cloud are shown as text
 
 - **A Wi-Fi panel typed in again with the right token gets it (DV.TOKENCORRECTED).** Add kept the first token of an address it already had and said the panel was registered, so a panel with a mistyped token went on not answering until it was deleted. The new token replaces the old one now, and the page says which happened: added, a new token saved (used from the next connect), or nothing changed. An empty token field never wipes a saved token.

@@ -259,7 +259,9 @@ mod tests {
         assert_eq!(err.text(), "Channel closed");
     }
 
-    #[tokio::test]
+    // `Faulty` never resolves and nothing else here waits on the outside, so the
+    // paused clock goes straight to the guard's own limit.
+    #[tokio::test(start_paused = true)]
     async fn scan_on_wedged_central_returns_within_bounds() {
         let c = BleCentral::Faulty;
         // Without the timeout guard this would hang forever. Assert it returns
@@ -275,7 +277,7 @@ mod tests {
         assert!(is_dead_central(&res.err().unwrap()));
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn connect_on_wedged_central_returns_within_bounds() {
         let c = BleCentral::Faulty;
         let r = timeout(
@@ -289,7 +291,7 @@ mod tests {
         assert!(is_dead_central(&res.err().unwrap()));
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn wedged_retrieve_peripherals_times_out() {
         let c = BleCentral::Faulty;
         let r = timeout(

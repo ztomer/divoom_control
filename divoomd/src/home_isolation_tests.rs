@@ -89,7 +89,9 @@ mod tests {
             .collect()
     }
 
-    #[tokio::test]
+    // Paused: each of the sweep's 15 `sysmon` requests waits 200 ms between two CPU
+    // readings, the only wait among its requests.
+    #[tokio::test(start_paused = true)]
     async fn every_command_codes_its_failures_and_leaves_the_owners_home_alone() {
         let _lock = crate::cloud::TEST_MUTEX
             .get_or_init(|| tokio::sync::Mutex::new(()))

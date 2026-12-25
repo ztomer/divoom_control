@@ -29,9 +29,10 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde_json::{json, Value};
+use tokio::time::Instant;
 
 use crate::arg_bounds::LEASE_TTL_MS;
 use crate::daemon::Daemon;

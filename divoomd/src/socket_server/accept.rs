@@ -27,7 +27,7 @@ use crate::subscriptions::{Registry, RENEGOTIATE_AFTER};
 /// A cap must bound WORK, never REACHABILITY. Answering "busy" costs one task
 /// and one line, keeps the daemon identifiable and diagnosable at all times, and
 /// gives the client something it can retry or show. Silence gives it nothing.
-async fn refuse_at_capacity<S>(mut stream: S, max_connections: usize)
+async fn refuse_at_capacity<S>(mut stream: S, max_connections: usize, limit: Duration)
 where
     S: AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
@@ -61,7 +61,7 @@ where
             Value::String(env!("CARGO_PKG_VERSION").to_string()),
         );
     }
-    let _ = write_line(&mut stream, &reply).await;
+    let _ = write_line(&mut stream, &reply, limit).await;
     let _ = stream.shutdown().await;
     // LINGERING CLOSE (RFC 9112 section 9.6). A client sends its request the
     // moment it connects; if this side has already closed, that send fails with
@@ -161,7 +161,11 @@ pub async fn serve<H: Handler>(
                  Something is holding connections open — check `lsof` on the socket. \
                  Raise DIVOOMD_MAX_CONNECTIONS if the cap is genuinely too low."
             );
-            tokio::spawn(refuse_at_capacity(stream, max_connections));
+            tokio::spawn(refuse_at_capacity(
+                stream,
+                max_connections,
+                handler.write_timeout(),
+            ));
         }
     }
 }
@@ -195,7 +199,11 @@ pub async fn serve_tcp<H: Handler>(
                 });
             }
             Err(_) => {
-                tokio::spawn(refuse_at_capacity(stream, max_connections));
+                tokio::spawn(refuse_at_capacity(
+                    stream,
+                    max_connections,
+                    handler.write_timeout(),
+                ));
             }
         }
     }

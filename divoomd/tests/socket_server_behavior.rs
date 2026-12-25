@@ -10,8 +10,12 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
+use divoomd::connections::Connections;
 use divoomd::protocol::{encode_message, iter_messages, make_request, Request};
-use divoomd::socket_server::{serve, Handler, CONNECTION_IDLE_TIMEOUT, MAX_CONNECTIONS};
+use divoomd::socket_server::{
+    serve, serve_connection, Handler, CONNECTION_IDLE_TIMEOUT, LAG_BUDGET, MAX_CONNECTIONS,
+};
+use divoomd::subscriptions::{Registry, RENEGOTIATE_AFTER};
 use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{UnixListener, UnixStream};
@@ -209,4 +213,121 @@ async fn subscription_and_event_broadcast() {
     assert_eq!(msgs2[0].as_ref().unwrap(), &event);
 
     let _ = std::fs::remove_file(&path);
+}
+
+/// Serve one in-memory client that sends `requests`, each a line, and closes its
+/// sending side; the replies, in order. `token` is what the listener asks for.
+async fn replies_to(
+    handler: Arc<impl Handler>,
+    token: Option<&str>,
+    requests: &[Value],
+) -> Vec<Value> {
+    let (mut client, served) = tokio::io::duplex(64 * 1024);
+    for request in requests {
+        client.write_all(&encode_message(request)).await.unwrap();
+    }
+    client.shutdown().await.unwrap();
+    serve_connection(
+        served,
+        handler,
+        token.is_some(),
+        token.map(str::to_string),
+        CONNECTION_IDLE_TIMEOUT,
+        Registry::new(1, RENEGOTIATE_AFTER),
+        Connections::new().open("tcp", None),
+    )
+    .await
+    .unwrap();
+    let mut said = Vec::new();
+    client.read_to_end(&mut said).await.unwrap();
+    let (lines, rest) = iter_messages(&said);
+    assert!(rest.is_empty(), "half a line: {rest:?}");
+    lines.into_iter().map(|line| line.unwrap()).collect()
+}
+
+#[tokio::test]
+async fn a_request_without_the_token_is_refused_and_the_connection_goes_on() {
+    let said = replies_to(
+        Arc::new(Echo::new()),
+        Some("secret"),
+        &[
+            json!({ "command": "ping" }),
+            json!({ "command": "ping", "token": "wrong!" }),
+            json!({ "command": "ping", "token": "secret" }),
+        ],
+    )
+    .await;
+    assert_eq!(said.len(), 3, "{said:?}");
+    assert_eq!(said[0]["code"], json!("unauthorized"));
+    assert_eq!(said[1]["code"], json!("unauthorized"));
+    assert_eq!(said[2]["echo"], json!("ping"));
+}
+
+/// A handler with no event stream.
+struct NoEvents;
+impl Handler for NoEvents {
+    fn handle<'a>(&'a self, _req: Request) -> Pin<Box<dyn Future<Output = Value> + Send + 'a>> {
+        Box::pin(async move { json!({ "success": true }) })
+    }
+}
+
+#[tokio::test]
+async fn subscribing_where_there_are_no_events_is_answered_and_the_connection_goes_on() {
+    let requests = [
+        json!({ "command": "subscribe" }),
+        json!({ "command": "ping" }),
+    ];
+    let said = replies_to(Arc::new(NoEvents), None, &requests).await;
+    assert_eq!(said.len(), 2, "{said:?}");
+    assert_eq!(said[0]["code"], json!("unsupported"));
+    assert_eq!(said[1]["success"], json!(true));
+}
+
+/// A handler whose subscriber has lost `lost` events by the time it is first
+/// served, with no conflating bus to catch it up.
+struct Lossy {
+    tx: tokio::sync::broadcast::Sender<Value>,
+    lost: u64,
+}
+impl Handler for Lossy {
+    fn handle<'a>(&'a self, _req: Request) -> Pin<Box<dyn Future<Output = Value> + Send + 'a>> {
+        Box::pin(async move { json!({ "success": true }) })
+    }
+    fn subscribe(&self) -> Option<tokio::sync::broadcast::Receiver<Value>> {
+        Some(self.tx.subscribe())
+    }
+    /// Asked for once the subscription stands: `lost` events more than the ring holds.
+    fn initial_status(&self) -> Value {
+        for i in 0..=self.lost {
+            let _ = self.tx.send(json!({ "type": "tick", "i": i }));
+        }
+        json!({ "type": "status" })
+    }
+}
+
+#[tokio::test]
+async fn a_subscriber_past_the_lag_budget_is_told_what_it_lost_and_dropped() {
+    let (tx, _) = tokio::sync::broadcast::channel(1);
+    let lost = LAG_BUDGET + 1;
+    let (mut client, served) = tokio::io::duplex(64 * 1024);
+    let subscribe = encode_message(&json!({ "command": "subscribe" }));
+    client.write_all(&subscribe).await.unwrap();
+    // The client's side stays open: the server is the one that ends this.
+    serve_connection(
+        served,
+        Arc::new(Lossy { tx, lost }),
+        false,
+        None,
+        CONNECTION_IDLE_TIMEOUT,
+        Registry::new(1, RENEGOTIATE_AFTER),
+        Connections::new().open("unix", None),
+    )
+    .await
+    .unwrap();
+    let mut said = Vec::new();
+    client.read_to_end(&mut said).await.unwrap();
+    let (lines, _) = iter_messages(&said);
+    let said: Vec<Value> = lines.into_iter().map(|line| line.unwrap()).collect();
+    let gap = json!({ "type": "lagged", "dropped": lost, "dropped_total": lost });
+    assert_eq!(said, [json!({ "type": "status" }), gap]);
 }

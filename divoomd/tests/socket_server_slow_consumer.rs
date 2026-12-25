@@ -6,6 +6,11 @@
 //! request/reply client pinning its connection permit -- and both were live at
 //! different times, so they belong side by side.
 //!
+//! The daemon gives a peer 10 s to drain one write. The handlers here give their
+//! own short limit (`Handler::write_timeout`), so no test waits the real one out;
+//! what the default is, and that a peer is dropped at the limit its handler
+//! gives, is measured on tokio's paused clock.
+//!
 //! NOTE: `serve` BORROWS its listener, and these harnesses `tokio::spawn` it,
 //! which needs 'static -- so the listener is leaked for the life of the test
 //! process. Deliberate, and bounded.
@@ -15,14 +20,20 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{UnixListener, UnixStream};
+use tokio::net::{TcpListener, TcpStream, UnixListener, UnixStream};
 use tokio::sync::broadcast;
 
+use divoomd::connections::Connections;
+use divoomd::events::Events;
 use divoomd::protocol::{encode_message, Request};
-use divoomd::socket_server::{serve, Handler};
+use divoomd::socket_server::{serve, serve_connection, serve_tcp, Handler};
+use divoomd::subscriptions::{Registry, RENEGOTIATE_AFTER};
 
 mod ndjson;
 use ndjson::next_line;
+
+/// How long the stubs of the two slot tests let a peer stall one write.
+const SHORT: Duration = Duration::from_millis(300);
 
 /// Handler that supports `subscribe`; the test drives the broadcast itself.
 struct SilentSubStub {
@@ -37,6 +48,9 @@ impl Handler for SilentSubStub {
     }
     fn subscribe(&self) -> Option<broadcast::Receiver<Value>> {
         Some(self.tx.subscribe())
+    }
+    fn write_timeout(&self) -> Duration {
+        SHORT
     }
 }
 
@@ -125,7 +139,7 @@ async fn a_subscriber_that_stops_reading_is_dropped_and_frees_its_slot() {
         if v["type"] == json!("status") {
             break; // slot reclaimed, we are subscribed
         }
-        tokio::time::sleep(Duration::from_millis(200)).await;
+        tokio::time::sleep(Duration::from_millis(20)).await;
     }
     let _ = std::fs::remove_file(&path);
     drop(deaf);
@@ -157,15 +171,19 @@ async fn next_line_splits_one_chunk_into_its_lines_and_joins_a_split_line() {
     assert_eq!(next_line(&mut b, limit).await, None, "EOF is no line");
 }
 
-/// Handler whose replies are large, so a client that stops reading fills the
-/// socket buffer within a few of them.
+/// Handler whose reply to `flood` is large, so a client that stops reading fills
+/// the socket buffer within a few of them; to anything else it answers briefly.
 struct BigReplyStub;
 impl Handler for BigReplyStub {
     fn handle<'a>(
         &'a self,
-        _req: Request,
+        req: Request,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Value> + Send + 'a>> {
-        Box::pin(async move { json!({ "success": true, "pad": "x".repeat(64 * 1024) }) })
+        let pad = if req.command == "flood" { 64 * 1024 } else { 0 };
+        Box::pin(async move { json!({ "success": true, "pad": "x".repeat(pad) }) })
+    }
+    fn write_timeout(&self) -> Duration {
+        SHORT
     }
 }
 
@@ -195,28 +213,32 @@ async fn a_request_client_that_stops_reading_frees_its_connection_slot() {
         Duration::from_secs(120),
     ));
 
-    // Pipeline enough requests that the replies cannot fit in the socket
-    // buffer, then never read a byte.
+    // One answered request, read to its end: the deaf client is admitted and
+    // holds the slot before anyone else asks.
+    let ping = encode_message(&json!({ "command": "ping" }));
     let mut deaf = UnixStream::connect(&path).await.unwrap();
-    let mut pipelined = Vec::new();
-    for _ in 0..64 {
-        pipelined.extend_from_slice(encode_message(&json!({ "command": "ping" })).as_slice());
-    }
-    deaf.write_all(&pipelined).await.unwrap();
-
-    // While it is stuck, the cap is full and a newcomer is refused. Proving the
-    // refusal first is what makes the reclaim below mean something: without it a
-    // pass could just mean the deaf client was never admitted at all.
-    let mut refused = UnixStream::connect(&path).await.unwrap();
-    refused
-        .write_all(encode_message(&json!({ "command": "ping" })).as_slice())
+    deaf.write_all(&ping).await.unwrap();
+    let v = next_line(&mut deaf, Duration::from_secs(5))
         .await
-        .unwrap();
+        .expect("the first client is served");
+    assert_eq!(v["success"], json!(true), "got {v}");
+
+    // While it holds the slot, the cap is full and a newcomer is refused. Proving the
+    // refusal first is what makes the reclaim below mean something: without it a
+    // pass could just mean the deaf client was never admitted at all. It is asked
+    // before the stall, so no write limit is running that it could lose a race to.
+    let mut refused = UnixStream::connect(&path).await.unwrap();
+    refused.write_all(&ping).await.unwrap();
     let v = next_line(&mut refused, Duration::from_secs(5))
         .await
         .expect("a full daemon must still answer");
     assert_eq!(v["code"], json!("resource_exhausted"), "got {v}");
     drop(refused);
+
+    // Pipeline enough requests that the replies cannot fit in the socket
+    // buffer, then never read a byte.
+    let flood = encode_message(&json!({ "command": "flood" }));
+    deaf.write_all(&flood.repeat(64)).await.unwrap();
 
     // The slot must come back once the write deadline expires. Under the
     // unbounded write it never did.
@@ -237,8 +259,139 @@ async fn a_request_client_that_stops_reading_frees_its_connection_slot() {
         if v["success"] == json!(true) {
             break; // served: the permit was reclaimed
         }
-        tokio::time::sleep(Duration::from_millis(250)).await;
+        tokio::time::sleep(Duration::from_millis(20)).await;
     }
     let _ = std::fs::remove_file(&path);
     drop(deaf);
+}
+
+/// Serve one in-memory peer that sends `command` and never reads, and say how
+/// long (on the paused clock) the server kept it and how it ended. The peer
+/// takes `room` bytes before a write to it stalls.
+async fn served_a_deaf_peer(
+    handler: Arc<impl Handler>,
+    command: &str,
+    room: usize,
+) -> (Duration, std::io::Result<()>) {
+    let (mut deaf, served) = tokio::io::duplex(room);
+    deaf.write_all(&encode_message(&json!({ "command": command })))
+        .await
+        .unwrap();
+    let tracked = Connections::new().open("unix", None);
+    let started = tokio::time::Instant::now();
+    let ended = serve_connection(
+        served,
+        handler,
+        false,
+        None,
+        Duration::from_secs(120),
+        Registry::new(1, RENEGOTIATE_AFTER),
+        tracked,
+    )
+    .await;
+    drop(deaf);
+    (started.elapsed(), ended)
+}
+
+/// The limit is the handler's: the peer is dropped at the one it gives, on the
+/// request path and on the subscriber's, and the message names that limit.
+#[tokio::test(start_paused = true)]
+async fn a_peer_that_never_reads_is_dropped_at_the_limit_its_handler_gives() {
+    let (kept, ended) = served_a_deaf_peer(Arc::new(BigReplyStub), "flood", 64).await;
+    let e = ended.expect_err("the stalled reply ends the connection");
+    assert_eq!(e.kind(), std::io::ErrorKind::TimedOut, "{e}");
+    assert!(e.to_string().contains("300ms"), "{e}");
+    assert_eq!(kept, SHORT);
+
+    let (tx, _rx) = broadcast::channel::<Value>(4);
+    let (kept, ended) = served_a_deaf_peer(Arc::new(SilentSubStub { tx }), "subscribe", 64).await;
+    let e = ended.expect_err("the stalled status line ends the subscription");
+    assert_eq!(e.kind(), std::io::ErrorKind::TimedOut, "{e}");
+    assert_eq!(kept, SHORT);
+}
+
+/// A handler with the daemon's conflating bus, whose subscriber has missed events
+/// by the time it is first served.
+struct BehindStub(Arc<Events>);
+impl Handler for BehindStub {
+    fn handle<'a>(
+        &'a self,
+        _req: Request,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Value> + Send + 'a>> {
+        Box::pin(async move { json!({ "success": true }) })
+    }
+    fn subscribe(&self) -> Option<broadcast::Receiver<Value>> {
+        Some(self.0.subscribe())
+    }
+    fn events(&self) -> Option<Arc<Events>> {
+        Some(self.0.clone())
+    }
+    /// Asked for once the subscription stands: more events than the ring holds.
+    fn initial_status(&self) -> Value {
+        for i in 0..4 {
+            let _ = self
+                .0
+                .send(json!({ "type": "tick", "mac": format!("P{i}"), "pad": "x".repeat(1024) }));
+        }
+        json!({ "type": "status" })
+    }
+    fn write_timeout(&self) -> Duration {
+        SHORT
+    }
+}
+
+/// The resync of a subscriber that fell behind is bounded by the same limit.
+#[tokio::test(start_paused = true)]
+async fn a_subscriber_that_never_reads_its_resync_is_dropped_at_the_limit() {
+    let behind = Arc::new(BehindStub(Events::new(2)));
+    // The status line fits; the first event of the resync does not.
+    let (kept, ended) = served_a_deaf_peer(behind, "subscribe", 256).await;
+    assert!(ended.is_ok(), "{ended:?}");
+    assert_eq!(kept, SHORT);
+}
+
+/// The TCP listener refuses a client at its cap as the unix one does.
+#[tokio::test]
+async fn a_full_tcp_listener_answers_that_it_is_full() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let at = listener.local_addr().unwrap();
+    let idle = Duration::from_secs(120);
+    tokio::spawn(serve_tcp(
+        listener,
+        Arc::new(PlainStub),
+        "t".into(),
+        1,
+        idle,
+    ));
+
+    let ping = encode_message(&json!({ "command": "ping", "token": "t" }));
+    let limit = Duration::from_secs(5);
+    let mut holder = TcpStream::connect(at).await.unwrap();
+    holder.write_all(&ping).await.unwrap();
+    let v = next_line(&mut holder, limit).await.expect("served");
+    assert_eq!(v["success"], json!(true), "got {v}");
+
+    let mut refused = TcpStream::connect(at).await.unwrap();
+    refused.write_all(&ping).await.unwrap();
+    let v = next_line(&mut refused, limit).await.expect("answered");
+    assert_eq!(v["code"], json!("resource_exhausted"), "got {v}");
+}
+
+/// A handler that says nothing gets the daemon's limit, 10 s.
+struct PlainStub;
+impl Handler for PlainStub {
+    fn handle<'a>(
+        &'a self,
+        _req: Request,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Value> + Send + 'a>> {
+        Box::pin(async move { json!({ "success": true, "pad": "x".repeat(1024) }) })
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_peer_has_ten_seconds_to_drain_a_write_unless_the_handler_says_otherwise() {
+    let (kept, ended) = served_a_deaf_peer(Arc::new(PlainStub), "ping", 64).await;
+    let e = ended.expect_err("the stalled reply ends the connection");
+    assert!(e.to_string().contains("within 10s"), "{e}");
+    assert_eq!(kept, Duration::from_secs(10));
 }

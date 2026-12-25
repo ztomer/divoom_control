@@ -5,7 +5,8 @@
 //! queue does about it, live in `crate::lease`.
 
 use std::sync::atomic::Ordering;
-use std::time::Instant;
+
+use tokio::time::Instant;
 
 use super::{Device, Forgotten};
 
@@ -16,7 +17,7 @@ pub struct Lease {
     pub token: String,
     /// Who asked, for the refusal another caller sees.
     pub holder: String,
-    /// When it ends unless renewed.
+    /// When it ends unless renewed, on the clock its watcher sleeps by.
     pub expires: Instant,
     /// Distinguishes this lease from a later one with the same token slot,
     /// so a stale expiry watcher can never end its successor.
