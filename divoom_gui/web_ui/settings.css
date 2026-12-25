@@ -329,6 +329,12 @@ body.theme-light #widget-device-select {
 #macnotif-rules-msg[data-state="ok"]    { color: #5ede91; }
 #macnotif-rules-msg[data-state="warn"]  { color: var(--warn-text); }
 #macnotif-rules-msg[data-state="error"] { color: #e85c5c; }
+.mac-permissions-popup { width: 90%; max-width: 480px; font-size: 13px; line-height: 1.5; color: var(--text-main); }
+.mac-permissions-popup h3 { font-family: var(--font-display); font-size: 16px; margin-bottom: 12px; }
+.mac-permissions-popup ol { margin: 14px 0; padding-left: 20px; }
+.mac-permissions-popup li { margin-bottom: 8px; }
+.mac-permissions-popup .text-input { margin-top: 6px; padding: 8px 10px; }
+.mac-permissions-actions { display: flex; justify-content: flex-end; }
 details > summary { list-style: none; }
 details > summary::-webkit-details-marker { display: none; }
 details[open] > summary { color: var(--text-muted); }

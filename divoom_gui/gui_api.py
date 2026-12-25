@@ -277,6 +277,7 @@ class DivoomGuiAPI(
         # Access prompt silently stopped firing.
         if reply.get("error_code"):
             out["error_code"] = reply["error_code"]
+            out["full_disk_access_for"] = reply.get("full_disk_access_for")
         return out
 
     def stop_notification_listener(self) -> dict:
@@ -301,6 +302,7 @@ class DivoomGuiAPI(
               "counters": {"seen": int, "routed": int, "dropped": int},
               "error": str | None,
               "error_code": str | None,      # P3.2: branch on this, not on error
+              "full_disk_access_for": str | None,  # what macOS must list for it
             }
         """
         from divoom_client.macos_notifications import (
@@ -343,6 +345,7 @@ class DivoomGuiAPI(
             "counters": status.get("counters") or {"seen": 0, "routed": 0, "dropped": 0},
             "error": status.get("error"),
             "error_code": status.get("error_code"),
+            "full_disk_access_for": status.get("full_disk_access_for"),
         }
 
     def save_notification_routing(self, json_text: str) -> dict:

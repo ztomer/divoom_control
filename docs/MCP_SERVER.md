@@ -149,7 +149,8 @@ frame up for good. A lease is the borrow with the return built in:
 | `deadline_exceeded` | The command outran its time budget. | Retry; check the panel's link. |
 | `resource_exhausted` | The daemon is at its connection or subscription cap. | Retry with jitter. |
 | `notification_db_missing` | The macOS Notification Center database was not found. | Nothing to forward from. |
-| `notification_db_unreadable` | The database exists but cannot be read (macOS: no Full Disk Access). | Grant Full Disk Access. |
+| `notification_db_unreadable` | The database exists and macOS refuses to let the daemon read it (no Full Disk Access). | Grant Full Disk Access to the path in the reply's `full_disk_access_for`. |
+| `notification_db_unusable` | The daemon may read the database and cannot use it: damaged, locked, or without the table it reads. | Retry; if it stays, report it. No permission helps. |
 | `unsupported` | Not available here: on this platform, in this build, or over this panel's link (a LAN panel has no Bluetooth-only command; the reply's `cause` says which). | Hide the feature for this panel or host. |
 | `screen_leased` | Another holder leases this panel's screen; the reply says who and for how long. | Wait for the lease, or ask its holder. |
 | `lease_expired` | The lease token is not (or no longer) the panel's lease. | Acquire a new lease. |

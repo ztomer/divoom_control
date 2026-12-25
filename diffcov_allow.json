@@ -9,6 +9,11 @@
       "file": "divoomd/src/main.rs",
       "text": "daemon.persist_panels(divoomd::panels_store::resolve_location());",
       "reason": "the process's own start, which no Rust test makes; tests/panels_in_a_home.rs makes the same call on a planted home"
+    },
+    {
+      "file": "divoomd/src/daemon/notifications.rs",
+      "text": "notif::start_monitor(&w, &notif::state(), find_notification_db_path()).await;",
+      "reason": "looks for this Mac's own database, which no Rust test may open; tests/test_rust_daemon_parity.py sends the command to a real daemon in a planted home"
     }
   ]
 }

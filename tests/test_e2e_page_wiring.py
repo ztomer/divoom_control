@@ -133,6 +133,39 @@ async def test_the_mirror_switch_goes_back_when_the_listener_does_not_start():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("theme", ["theme-light", "theme-dark"])
+async def test_a_refused_mirror_names_the_program_that_needs_the_permission(theme):
+    app = "/Applications/Divoom.app/Contents/Helpers/divoomd.app"
+    refused = f"""() => ({{platform_supported: true, running: false, error: 'refused',
+      error_code: 'notification_db_unreadable', full_disk_access_for: '{app}'}})"""
+    api = f"{{ start_notification_listener: {refused}, get_notification_listener_status: {refused} }}"
+    async with open_page(api) as page:
+        await _tab(page, "data-sources")
+        await eval_js(
+            page,
+            "(t) => { document.body.classList.remove('theme-light', 'theme-dark'); document.body.classList.add(t); }",
+            theme,
+        )
+        await eval_js(page, "() => document.getElementById('macnotif-toggle').click()")
+        await wait_js(page, "() => document.querySelector('.mac-permissions-popup')")
+        steps, path, colours = await eval_js(
+            page,
+            """() => { const box = document.querySelector('.mac-permissions-popup');
+                const text = getComputedStyle(box).color;
+                return [box.innerText, box.querySelector('input')?.value,
+                        [...box.querySelectorAll('p, li, b')].map(e => getComputedStyle(e).color === text)]; }""",
+        )
+        assert "divoomd" in steps and "Full Disk Access" in steps
+        assert "python" not in steps.lower()
+        assert path == app
+        assert colours and all(colours), "every step is in the theme's text colour: white on white is no step"
+        detail = "() => document.getElementById('macnotif-detail').textContent"
+        await wait_js(page, f"() => ({detail})().includes('divoomd needs Full Disk Access')")
+        await page.click("#mac-permissions-close")
+        await wait_js(page, "() => !document.querySelector('.mac-permissions-popup')")
+
+
+@pytest.mark.asyncio
 async def test_the_auto_sync_schedule_is_saved_as_it_is_picked():
     stored = "{ get_hot_channel_config: () => JSON.stringify({enabled: false, interval: 21600}) }"
     async with open_page(stored) as page:

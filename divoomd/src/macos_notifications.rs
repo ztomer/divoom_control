@@ -13,19 +13,20 @@
 use crate::wire::WireNarrow as _;
 use serde_json::{json, Value};
 use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
 use crate::daemon::Daemon;
 use crate::notification_db::{
-    fetch_new_records, find_notification_db_path, initial_max_delivered_date,
-    parse_notification_record,
+    fetch_new_records, newest_delivered, parse_notification_record, DbFault,
 };
 use crate::notification_routing::{load_routing_rules, route_app, save_routing_rules};
+use crate::protocol::ErrorCode;
 
 // ── state ─────────────────────────────────────────────────────────────────
 
-struct MonitorState {
+pub(crate) struct MonitorState {
     running: bool,
     seen_ids: HashSet<String>,
     task: Option<tokio::task::JoinHandle<()>>,
@@ -37,7 +38,7 @@ struct MonitorState {
     last_db_error: Option<String>,
     /// The class of `last_db_error` (P3.2): what the Settings card branches
     /// on, so its Full Disk Access prompt never depends on wording again.
-    last_db_error_code: Option<crate::protocol::ErrorCode>,
+    last_db_error_code: Option<ErrorCode>,
     rules: Vec<(String, u8)>,
 }
 
@@ -57,11 +58,16 @@ impl MonitorState {
             rules: load_routing_rules(),
         }
     }
+
+    fn record_fault(&mut self, fault: DbFault) {
+        self.last_db_error = Some(fault.message);
+        self.last_db_error_code = Some(fault.code);
+    }
 }
 
 static MONITOR: std::sync::OnceLock<Arc<Mutex<MonitorState>>> = std::sync::OnceLock::new();
 
-fn state() -> Arc<Mutex<MonitorState>> {
+pub(crate) fn state() -> Arc<Mutex<MonitorState>> {
     MONITOR
         .get_or_init(|| Arc::new(Mutex::new(MonitorState::new())))
         .clone()
@@ -69,50 +75,33 @@ fn state() -> Arc<Mutex<MonitorState>> {
 
 // ── public API ────────────────────────────────────────────────────────────
 
-/// Start the background notification monitor.
-pub async fn start_monitor(daemon: Arc<Daemon>) {
-    let st = state();
+/// Start the background notification monitor on the database at `db_path`.
+pub(crate) async fn start_monitor(
+    daemon: &Arc<Daemon>,
+    st: &Arc<Mutex<MonitorState>>,
+    db_path: Option<PathBuf>,
+) {
     let mut guard = st.lock().await;
     if guard.running {
         return;
     }
 
-    // Probe database existence and accessibility
-    let Some(db_path) = find_notification_db_path() else {
-        guard.last_db_error = Some("macOS Notification Center DB not found".to_string());
-        guard.last_db_error_code = Some(crate::protocol::ErrorCode::NotificationDbMissing);
-        guard.db_error_streak = 5;
-        let _ = daemon.tx.send(notif_status_event(&guard));
-        return;
-    };
-
-    // Test if we can open and read
-    match rusqlite::Connection::open_with_flags(
-        &db_path,
-        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-    ) {
-        Ok(conn) => {
-            if let Err(e) = conn.execute("SELECT 1", []) {
-                guard.last_db_error = Some(format!("Database read failed (FDA permission?): {e}"));
-                guard.last_db_error_code =
-                    Some(crate::protocol::ErrorCode::NotificationDbUnreadable);
-                guard.db_error_streak = 5;
-                let _ = daemon.tx.send(notif_status_event(&guard));
-                return;
-            }
-        }
-        Err(e) => {
-            guard.last_db_error = Some(format!("Database open failed: {e}"));
-            guard.last_db_error_code = Some(crate::protocol::ErrorCode::NotificationDbUnreadable);
+    let readable = db_path
+        .ok_or_else(DbFault::missing)
+        .and_then(|path| newest_delivered(&path).map(|newest| (path, newest)));
+    let (db_path, newest) = match readable {
+        Ok(found) => found,
+        Err(fault) => {
+            guard.record_fault(fault);
             guard.db_error_streak = 5;
             let _ = daemon.tx.send(notif_status_event(&guard));
             return;
         }
-    }
+    };
 
     guard.running = true;
     guard.seen_ids.clear();
-    guard.last_seen_date = initial_max_delivered_date(&db_path);
+    guard.last_seen_date = newest;
     guard.db_error_streak = 0;
     guard.last_db_error = None;
     guard.last_db_error_code = None;
@@ -144,6 +133,16 @@ pub async fn stop_monitor() {
     eprintln!("[macos_notifications] monitor stopped");
 }
 
+/// What a person adds to the Full Disk Access list for `exe`: the app it is the
+/// program of (`scripts/make_helper_apps.sh`), or, in a dev tree, `exe` itself.
+fn full_disk_access_target(exe: &Path) -> &Path {
+    exe.parent()
+        .filter(|dir| dir.ends_with("Contents/MacOS"))
+        .and_then(|dir| dir.ancestors().nth(2))
+        .filter(|app| app.extension().is_some_and(|ext| ext == "app"))
+        .unwrap_or(exe)
+}
+
 fn status_event_payload(guard: &MonitorState) -> Value {
     let state_str = if guard.running {
         if guard.db_error_streak >= 5 {
@@ -166,9 +165,13 @@ fn status_event_payload(guard: &MonitorState) -> Value {
     if let Some(ref err) = guard.last_db_error {
         if guard.db_error_streak >= 5 {
             ev["error"] = json!(err);
-            ev["error_code"] = json!(guard
-                .last_db_error_code
-                .map(crate::protocol::ErrorCode::as_str));
+            ev["error_code"] = json!(guard.last_db_error_code.map(ErrorCode::as_str));
+            if guard.last_db_error_code == Some(ErrorCode::NotificationDbUnreadable) {
+                ev["full_disk_access_for"] = json!(std::env::current_exe()
+                    .and_then(|exe| exe.canonicalize())
+                    .map(|exe| full_disk_access_target(&exe).to_path_buf())
+                    .ok());
+            }
         }
     }
     ev
@@ -236,11 +239,7 @@ pub async fn set_routing(args: &Value) -> Value {
 
 const POLL_INTERVAL_MS: u64 = 1000;
 
-async fn monitor_loop(
-    daemon: Arc<Daemon>,
-    st: Arc<Mutex<MonitorState>>,
-    db_path: std::path::PathBuf,
-) {
+async fn monitor_loop(daemon: Arc<Daemon>, st: Arc<Mutex<MonitorState>>, db_path: PathBuf) {
     loop {
         {
             let guard = st.lock().await;
@@ -316,15 +315,16 @@ async fn monitor_loop(
                 // release it where the loop ends. Nothing yields after this.
                 drop(guard);
             }
-            Err(e) => {
+            Err(fault) => {
                 let mut guard = st.lock().await;
                 guard.db_error_streak += 1;
-                guard.last_db_error = Some(e.clone());
-                guard.last_db_error_code =
-                    Some(crate::protocol::ErrorCode::NotificationDbUnreadable);
                 if guard.db_error_streak == 1 {
-                    eprintln!("[macos_notifications] query error (streak 1): {e}");
+                    eprintln!(
+                        "[macos_notifications] query error (streak 1): {}",
+                        fault.message
+                    );
                 }
+                guard.record_fault(fault);
                 if guard.db_error_streak >= 5 {
                     let _ = daemon.tx.send(notif_status_event(&guard));
                 }
@@ -380,22 +380,5 @@ fn forward_notification(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// P3.2: the Settings card decides whether to offer the Full Disk Access
-    /// prompt from `error_code`, never from the prose beside it.
-    #[test]
-    fn a_reported_db_failure_carries_its_code() {
-        let mut g = MonitorState::new();
-        g.last_db_error = Some("Database open failed: unable to open database file".into());
-        g.last_db_error_code = Some(crate::protocol::ErrorCode::NotificationDbUnreadable);
-        g.db_error_streak = 5;
-        let ev = status_event_payload(&g);
-        assert_eq!(ev["error_code"], "notification_db_unreadable", "{ev}");
-        assert!(ev["error"].is_string());
-
-        g.db_error_streak = 1; // below the reporting threshold: nothing yet
-        assert!(status_event_payload(&g).get("error_code").is_none());
-    }
-}
+#[path = "macos_notifications_tests.rs"]
+mod tests;

@@ -26,32 +26,32 @@ document.addEventListener("DOMContentLoaded", () => {
 
     let permissionsDialogShownThisSession = false;
 
-    window.showMacPermissionsDialog = function(errorMessage) {
+    // The steps to let the daemon read the notifications. `program` is what the
+    // daemon says macOS must list: its own app, inside Divoom.app, where the
+    // list's file picker does not go by clicking, so its path is there to copy.
+    window.showMacPermissionsDialog = function(program) {
         document.querySelectorAll(".arranger-popup.mac-permissions-popup").forEach(p => p.remove());
 
         const popup = document.createElement("div");
         popup.className = "arranger-popup mac-permissions-popup";
-        popup.style.maxWidth = "480px";
-        popup.style.width = "90%";
         popup.innerHTML = `
-            <h3 style="font-family: var(--font-display); font-size:16px; margin-bottom:15px; color: var(--text-main);">macOS Notification Permissions Required</h3>
-            <p style="font-size:12px; color:var(--text-main); margin-bottom:15px; line-height:1.4;">
-                To mirror macOS notifications to your Divoom screens, the background service (divoomd) needs Full Disk Access to read the Notification Center database.
-            </p>
-            <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.06); border-radius:8px; padding:12px; margin-bottom:15px; font-size:11px; line-height:1.5; color:rgba(255,255,255,0.7);">
-                <strong style="display:block; margin-bottom:4px; color:#ef4444;">Step-by-step instructions:</strong>
-                1. Open <b>System Settings</b> on your Mac.<br>
-                2. Navigate to <b>Privacy &amp; Security</b> &rarr; <b>Full Disk Access</b>.<br>
-                3. Click the <b>+ (Plus)</b> icon at the bottom of the list.<br>
-                4. Select and add <b>python3</b> (located in your Python installation directory, e.g. <code>/opt/homebrew/bin/python3</code> or <code>/usr/bin/python3</code>).<br>
-                5. Make sure the toggle next to <b>python3</b> is turned <b>ON</b>.<br>
-                6. Restart the Divoom Control application.
-            </div>
-            <div style="display:flex; gap:10px; justify-content:flex-end;">
-                <button id="mac-permissions-close" class="glow-btn compact" style="background: var(--primary); border: 1px solid var(--primary); color:#fff; box-shadow:none;">Close</button>
+            <h3>Let divoomd read your notifications</h3>
+            <p>Mirroring reads the Notification Center database. macOS lets only programs with Full Disk Access do that, and the one that reads it is <b>divoomd</b>, Divoom's background service.</p>
+            <ol>
+                <li>Open <b>System Settings</b>, then <b>Privacy &amp; Security</b>, then <b>Full Disk Access</b>.</li>
+                <li>If <b>divoomd</b> is in the list, turn it on and go to step 4.</li>
+                <li>If it is not, click <b>+</b>, press <b>Shift-Command-G</b>, paste this path and click <b>Open</b>:
+                    <input id="mac-permissions-program" class="text-input text-mono-sm" type="text" readonly aria-label="Path of divoomd"></li>
+                <li>Quit Divoom and its menu bar icon, open Divoom again, and turn mirroring on.</li>
+            </ol>
+            <div class="mac-permissions-actions">
+                <button id="mac-permissions-close" class="glow-btn compact">Close</button>
             </div>
         `;
         document.body.appendChild(popup);
+        const path = document.getElementById("mac-permissions-program");
+        path.value = program || "divoomd";
+        path.addEventListener("focus", () => path.select());
         document.getElementById("mac-permissions-close").addEventListener("click", () => popup.remove());
     };
 
@@ -104,14 +104,14 @@ document.addEventListener("DOMContentLoaded", () => {
                 fixBtn.textContent = "Fix Permissions...";
                 fixBtn.addEventListener("click", (e) => {
                     e.preventDefault();
-                    window.showMacPermissionsDialog(s.error);
+                    window.showMacPermissionsDialog(s.full_disk_access_for);
                 });
                 macPill.parentNode.appendChild(fixBtn);
             }
             
             if (!permissionsDialogShownThisSession) {
                 permissionsDialogShownThisSession = true;
-                window.showMacPermissionsDialog(s.error);
+                window.showMacPermissionsDialog(s.full_disk_access_for);
             }
         } else {
             const fixBtn = document.getElementById("macnotif-fix-permissions-btn");
@@ -121,7 +121,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const c = s.counters || { seen: 0, routed: 0, dropped: 0 };
         if (macDetail) {
             macDetail.textContent = [
-                `status:    ${s.running ? "running" : (isPermissionError ? "Permission Error" : (s.error || "stopped"))}`,
+                `status:    ${s.running ? "running" : (isPermissionError ? "divoomd needs Full Disk Access" : (s.error || "stopped"))}`,
                 `db:        ${s.db_path || "(not found)"}`,
                 `seen:      ${c.seen}`,
                 `routed:    ${c.routed}`,
@@ -139,7 +139,9 @@ document.addEventListener("DOMContentLoaded", () => {
         a.get_notification_listener_status().then(renderMacNotifStatus);
     }
 
-    refreshMacNotifStatus();
+    // The bridge is often not there yet at DOMContentLoaded (see syncLifecycleToggles).
+    if (window.pywebview) refreshMacNotifStatus();
+    else window.addEventListener("pywebviewready", refreshMacNotifStatus);
     // R59/event-driven: the daemon now broadcasts `notif_status` on every
     // monitor start/stop/error transition, so the 5s poll is gone. Keep the
     // one-shot probe above for the already-running monitor on first open.
@@ -155,7 +157,7 @@ document.addEventListener("DOMContentLoaded", () => {
                         macToggle.checked = false;
                         toast(null, "", "Mirror failed");  // why: the card's detail, read below
                         if (window.macNotifNeedsPermission(r)) {
-                            window.showMacPermissionsDialog(r.error);
+                            window.showMacPermissionsDialog(r.full_disk_access_for);
                         }
                     }
                 } else {

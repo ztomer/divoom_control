@@ -4,7 +4,9 @@ Spawns the compiled Rust divoomd binary and drives it using the Python DaemonCli
 to assert that all notification/status commands produce identical JSON structures to the Python daemon.
 """
 
+import contextlib
 import os
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -43,17 +45,21 @@ def test_rust_notification_status(rust_daemon_ctx):
     assert reply["counters"] == {"seen": 0, "routed": 0, "dropped": 0}
 
 
-def test_rust_start_stop_notifications(rust_daemon_ctx):
-    client = rust_daemon_ctx
-    # start_notifications
-    reply = client.send_command("start_notifications")
+def test_rust_start_stop_notifications(request, tmp_path, monkeypatch):
+    """The daemon gets a home of its own with an invented database in it (DV.NOTIFMIRROR)."""
+    db = tmp_path / "Library" / "Group Containers" / "group.com.apple.usernoted" / "db2" / "db"
+    db.parent.mkdir(parents=True)
+    with contextlib.closing(sqlite3.connect(db)) as conn:
+        conn.execute("CREATE TABLE record (data BLOB, delivered_date REAL)")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    client = request.getfixturevalue("rust_daemon_ctx")
 
-    # On non-macOS, start_notifications returns success=false or unsupported=true.
-    # On macOS, it should start or report access/TCC errors.
-    # Let's assert the schema properties.
-    assert "success" in reply
-    assert "state" in reply
-    assert "counters" in reply
+    reply = client.send_command("start_notifications")
+    assert reply["counters"] == {"seen": 0, "routed": 0, "dropped": 0}
+    if sys.platform == "darwin":
+        assert (reply["success"], reply["state"]) == (True, "active"), reply
+    else:
+        assert (reply["success"], reply["unsupported"]) == (False, True), reply
 
     # stop_notifications
     reply2 = client.send_command("stop_notifications")

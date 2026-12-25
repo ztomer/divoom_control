@@ -12,6 +12,7 @@ pub(super) use other::*;
 mod macos {
     use crate::daemon::Daemon;
     use crate::macos_notifications as notif;
+    use crate::notification_db::find_notification_db_path;
     use crate::protocol::Request;
     use serde_json::{json, Value};
 
@@ -22,7 +23,7 @@ mod macos {
 
     pub(in crate::daemon) async fn start(daemon: &Daemon) -> Value {
         if let Some(w) = daemon.self_weak.get().and_then(std::sync::Weak::upgrade) {
-            notif::start_monitor(w).await;
+            notif::start_monitor(&w, &notif::state(), find_notification_db_path()).await;
             let mut status = notif::status_event().await;
             status["success"] = json!(true);
             return status;

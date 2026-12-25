@@ -48,9 +48,12 @@ pub enum ErrorCode {
     ResourceExhausted,
     /// The macOS Notification Center database was not found.
     NotificationDbMissing,
-    /// The database exists but cannot be opened or read -- on macOS, the
-    /// daemon lacks Full Disk Access.
+    /// The database exists and the system refuses to let the daemon read it:
+    /// on macOS, the daemon lacks Full Disk Access.
     NotificationDbUnreadable,
+    /// The daemon may read the database and cannot use it: it is damaged,
+    /// locked, or without the table the monitor reads.
+    NotificationDbUnusable,
     /// Not available here: on this platform, in this build, or over this
     /// panel's link (a LAN panel has no Bluetooth-only command). The
     /// platform case was the first; the build case was already on the wire
@@ -103,6 +106,7 @@ impl ErrorCode {
         Self::ResourceExhausted,
         Self::NotificationDbMissing,
         Self::NotificationDbUnreadable,
+        Self::NotificationDbUnusable,
         Self::Unsupported,
         Self::ScreenLeased,
         Self::LeaseExpired,
@@ -128,6 +132,7 @@ impl ErrorCode {
             Self::ResourceExhausted => "resource_exhausted",
             Self::NotificationDbMissing => "notification_db_missing",
             Self::NotificationDbUnreadable => "notification_db_unreadable",
+            Self::NotificationDbUnusable => "notification_db_unusable",
             Self::Unsupported => "unsupported",
             Self::ScreenLeased => "screen_leased",
             Self::LeaseExpired => "lease_expired",
