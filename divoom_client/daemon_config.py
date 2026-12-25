@@ -21,8 +21,6 @@ from pathlib import Path
 
 logger = logging.getLogger("divoom_client")
 
-CONFIG_DIR = Path.home() / ".config" / "divoom-control"
-CONFIG_FILE = CONFIG_DIR / "daemon.ini"
 SECTION = "daemon"
 
 # ── named defaults (no magic numbers at the call sites) ──────────────────────
@@ -35,6 +33,11 @@ DEFAULT_CONNECT_TIMEOUT = 30.0  # client read timeout for connect/disconnect (BL
 DEFAULT_SYNC_READ_TIMEOUT = 120.0  # client read timeout for sync_artwork (download + BLE stream)
 DEFAULT_HOT_UPDATE_TIMEOUT = 600.0  # client read timeout for hot_update (manifest of ~30 files)
 DEFAULT_CLOUD_TIMEOUT = 40.0  # client read timeout for cloud browse (see the ini comment)
+
+
+def config_dir() -> Path:
+    """The app's own directory, asked at each use so a moved HOME is followed (DV.IMPORTBOUND)."""
+    return Path.home() / ".config" / "divoom-control"
 
 
 @dataclass(frozen=True)
@@ -127,13 +130,15 @@ def _write_default(path: Path, defaults: DaemonConfig) -> None:
         logger.warning("Could not write default daemon config (%s)", e)
 
 
-def load_daemon_config(path: Path = CONFIG_FILE, *, force: bool = False) -> DaemonConfig:
-    """Load (and cache) the daemon config. Writes a commented default file the
-    first time it's missing. Never raises — falls back to the named defaults."""
+def load_daemon_config(path: Path | None = None, *, force: bool = False) -> DaemonConfig:
+    """Load (and cache) the daemon config, `daemon.ini` unless PATH names another. Writes a
+    commented default file the first time it's missing. Never raises — falls back to the named defaults."""
     global _cache
     if _cache is not None and not force:
         return _cache
 
+    if path is None:
+        path = config_dir() / "daemon.ini"
     defaults = DaemonConfig()
     parser = configparser.ConfigParser()
     try:

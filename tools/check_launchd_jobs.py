@@ -73,9 +73,12 @@ REPO = Path(__file__).resolve().parent.parent
 # label in that namespace.
 LABEL_PREFIX = "com.divoom."
 DECLARATION = REPO / "docs" / "launchd_jobs.json"
-AGENTS_DIR = Path.home() / "Library" / "LaunchAgents"
 # A socket path is absent between runs; "the file is gone" is not a finding.
 VOLATILE_PREFIXES = ("/tmp/", "/var/folders/", "/private/var/folders/")
+
+
+def agents_dir() -> Path:
+    return Path.home() / "Library" / "LaunchAgents"
 
 
 @dataclass(frozen=True)
@@ -455,19 +458,19 @@ def main() -> int:
     # judges this repo from its files (DV.PUSHREDS: a launchd that refused
     # with 141 "Reentrancy avoided" turned a repo with no jobs red).
     statuses: dict[str, tuple[str, str]] = {}
-    if AGENTS_DIR.is_dir():
+    if agents_dir().is_dir():
         try:
             statuses = read_launchctl_status()
         except LaunchctlUnreadable as exc:
-            if any(in_scope(j, REPO) for j in read_jobs(AGENTS_DIR)):
+            if any(in_scope(j, REPO) for j in read_jobs(agents_dir())):
                 err(f"[launchd-jobs] cannot judge the installed jobs: {exc}")
                 return 1
             warn(
                 f"[launchd-jobs] cannot read launchd ({exc}); no job of this repo's is "
                 f"installed, so other repos' dead jobs are not reported this run"
             )
-    findings, warnings, counts = check(REPO, AGENTS_DIR, statuses, DECLARATION)
-    if AGENTS_DIR.is_dir() and scope_is_empty("launchd-jobs", counts["installed"], unit="launchd agents"):
+    findings, warnings, counts = check(REPO, agents_dir(), statuses, DECLARATION)
+    if agents_dir().is_dir() and scope_is_empty("launchd-jobs", counts["installed"], unit="launchd agents"):
         return 1
     for w in warnings:
         warn(f"[launchd-jobs] {w}")

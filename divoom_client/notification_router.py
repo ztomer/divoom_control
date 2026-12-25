@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 from typing import Any, Optional
 
+from divoom_client.daemon_config import config_dir
 from divoom_lib.models import NOTIFICATION_APPS
 from divoom_lib.utils.plural import counted
 
@@ -44,13 +45,11 @@ DEFAULT_ROUTING: list[tuple[str, int]] = [
 _VALID_APP_TYPES: frozenset[int] = frozenset(NOTIFICATION_APPS.values())
 
 
-# Custom routing config path. Honoring the env var lets the GUI
-# Settings card point at a project-local config for testing without
-# touching the user's real ``~/.config`` tree.
-ROUTING_PATH: Path = Path(
-    os.environ.get("DIVOOM_CONTROL_ROUTING")
-    or (Path.home() / ".config" / "divoom-control" / "notification_routing.json")
-)
+def routing_path() -> Path:
+    """The user's routing file. ``DIVOOM_CONTROL_ROUTING`` names another one, so
+    a test can point at its own without touching the real ``~/.config`` tree.
+    """
+    return Path(os.environ.get("DIVOOM_CONTROL_ROUTING") or config_dir() / "notification_routing.json")
 
 
 def _validate_rules(raw: Any) -> list[tuple[str, int]]:
@@ -95,7 +94,7 @@ def load_routing_table(path: Optional[Path] = None) -> list[tuple[str, int]]:
 
         [["whatsapp", 6], ["com.apple.mail", 7]]
     """
-    p = Path(path) if path is not None else ROUTING_PATH
+    p = Path(path) if path is not None else routing_path()
     if not p.exists():
         return list(DEFAULT_ROUTING)
     try:
@@ -126,7 +125,7 @@ def save_routing_table(
     """
     import json as _json
 
-    p = Path(path) if path is not None else ROUTING_PATH
+    p = Path(path) if path is not None else routing_path()
     p.parent.mkdir(parents=True, exist_ok=True)
     # Re-validate on the way out so a save() can't persist garbage.
     clean = _validate_rules([list(r) for r in rules])

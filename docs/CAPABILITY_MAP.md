@@ -244,7 +244,7 @@ audit's F5, F6 and F7, and none of them has the shape the census detects:
 
   | Half | What | Verdict |
   |---|---|---|
-  | `find_notification_db_path`, `load_routing_table`, `ROUTING_PATH` | the GUI shows the user which DB was found and which rules apply | `presentation` — keep |
+  | `find_notification_db_path`, `load_routing_table`, `routing_path` | the GUI shows the user which DB was found and which rules apply | `presentation` — keep |
   | `MacNotificationMonitor` (~250 lines) + `parse_notification_record` | polls the Notification Center SQLite DB on a thread | `duplicate` — delete |
 
   **The polling half has NO production caller.** `MacNotificationMonitor` is

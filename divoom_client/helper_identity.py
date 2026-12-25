@@ -38,16 +38,12 @@ import subprocess
 import time
 from pathlib import Path
 
+from divoom_client.daemon_config import config_dir
 from divoom_lib.utils.atomic_io import atomic_write_text
 
 # The two helpers, by the name their identity file carries.
 DAEMON = "divoomd"
 MENUBAR = "divoom-menubar"
-
-# Where the identities live. The config directory is the app's own home, and
-# the homebrew cask already trashes it (`zap trash: "~/.config/divoom-control"`).
-CONFIG_DIR = Path.home() / ".config" / "divoom-control"
-RUN_DIR = CONFIG_DIR / "run"
 
 # The environment override, so a test (or a second install) can keep its
 # identities to itself.
@@ -55,11 +51,12 @@ ENV_DIR = "DIVOOM_IDENTITY_DIR"
 
 
 def run_dir() -> Path:
-    """The directory the identity files live in."""
+    """The directory the identity files live in: beside the app's own settings, which the homebrew
+    cask already trashes (`zap trash: "~/.config/divoom-control"`)."""
     override = os.environ.get(ENV_DIR)
     if override:
         return Path(override)
-    return RUN_DIR
+    return config_dir() / "run"
 
 
 def identity_path(name: str) -> Path:

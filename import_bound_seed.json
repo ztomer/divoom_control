@@ -1,0 +1,13 @@
+{
+  "why": "paths, GOH_DIR and config places read at import when this repo adopted goh old-paths --bound; a count may only fall: resolve the path where it is used (CLS.PATHRESOLUTIONSEAM)",
+  "files": {
+    "examples/divoom_legacy/hotchannel_config.py": 1,
+    "examples/divoom_legacy/utils/cache.py": 1,
+    "tools/_tui.py": 1
+  },
+  "reasons": {
+    "examples/divoom_legacy/hotchannel_config.py": "the retired library, kept as an example; no shipped code imports it",
+    "examples/divoom_legacy/utils/cache.py": "the retired library, kept as an example; no shipped code imports it",
+    "tools/_tui.py": "finds goh's tui/lib.py to import it: an import's path is import-time by nature"
+  }
+}

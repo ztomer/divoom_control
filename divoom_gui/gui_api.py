@@ -304,9 +304,9 @@ class DivoomGuiAPI(
             }
         """
         from divoom_client.macos_notifications import (
-            ROUTING_PATH,
             load_routing_table,
             find_notification_db_path,
+            routing_path,
         )
 
         if sys.platform != "darwin":
@@ -314,7 +314,7 @@ class DivoomGuiAPI(
                 "platform_supported": False,
                 "running": False,
                 "db_path": None,
-                "routing_path": str(ROUTING_PATH),
+                "routing_path": str(routing_path()),
                 "rules": [list(r) for r in load_routing_table()],
                 "counters": {"seen": 0, "routed": 0, "dropped": 0},
                 "error": "macOS notifications are only supported on macOS",
@@ -327,7 +327,7 @@ class DivoomGuiAPI(
                 "platform_supported": True,
                 "running": False,
                 "db_path": None,
-                "routing_path": str(ROUTING_PATH),
+                "routing_path": str(routing_path()),
                 "rules": [list(r) for r in load_routing_table()],
                 "counters": {"seen": 0, "routed": 0, "dropped": 0},
                 "error": "daemon unavailable",
@@ -338,7 +338,7 @@ class DivoomGuiAPI(
             "platform_supported": True,
             "running": self._daemon_state_running(status),
             "db_path": str(db_path) if db_path else None,
-            "routing_path": str(ROUTING_PATH),
+            "routing_path": str(routing_path()),
             "rules": [list(r) for r in load_routing_table()],
             "counters": status.get("counters") or {"seen": 0, "routed": 0, "dropped": 0},
             "error": status.get("error"),

@@ -40,7 +40,6 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-CAMOUFOX_CACHE = Path.home() / "Library" / "Caches" / "camoufox" / "browsers" / "official"
 # The pid window in which a "next pid" check is meaningful: further away than
 # this and the kernel could hand out any number of lower pids first.
 WINDOW = 50
@@ -52,9 +51,13 @@ class ProbeError(Exception):
     """The probe could not run; this is not a verdict about the app."""
 
 
-def find_camoufox(cache: Path = CAMOUFOX_CACHE) -> Path | None:
+def camoufox_cache() -> Path:
+    return Path.home() / "Library" / "Caches" / "camoufox" / "browsers" / "official"
+
+
+def find_camoufox(cache: Path | None = None) -> Path | None:
     """The newest installed camoufox executable, or None."""
-    found = sorted(cache.glob("*/Camoufox.app/Contents/MacOS/camoufox"))
+    found = sorted((cache or camoufox_cache()).glob("*/Camoufox.app/Contents/MacOS/camoufox"))
     return found[-1] if found else None
 
 
@@ -188,7 +191,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         camoufox = args.camoufox or find_camoufox()
         if camoufox is None or not camoufox.is_file():
-            raise ProbeError(f"no camoufox executable found (looked in {CAMOUFOX_CACHE})")
+            raise ProbeError(f"no camoufox executable found (looked in {camoufox_cache()})")
         require_free(args.target_pid)
         advance_to(args.target_pid, deadline_s=args.deadline)
     except ProbeError as exc:

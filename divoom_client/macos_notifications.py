@@ -105,9 +105,9 @@ def find_notification_db_path() -> Optional[Path]:
 # `from divoom_client.macos_notifications import MacAppRouter/...` imports work.
 from divoom_client.notification_router import (  # noqa: F401,E402
     DEFAULT_ROUTING,
-    ROUTING_PATH,
     MacAppRouter,
     load_routing_table,
+    routing_path,
     save_routing_table,
     _validate_rules,
     _VALID_APP_TYPES,

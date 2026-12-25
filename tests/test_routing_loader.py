@@ -10,7 +10,6 @@ is a lib-level concern, not a GUI rendering concern.
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 from unittest.mock import patch
 
@@ -19,7 +18,6 @@ import pytest
 from divoom_client.macos_notifications import (
     DEFAULT_ROUTING,
     MacAppRouter,
-    ROUTING_PATH,
     load_routing_table,
     save_routing_table,
 )
@@ -36,17 +34,7 @@ def test_load_returns_defaults_when_file_missing(tmp_path: Path) -> None:
 
 
 def test_load_returns_defaults_when_configured_path_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    # ROUTING_PATH is resolved (from the env var) at IMPORT time, so a
-    # post-import setenv has no effect — patch the bound module attribute,
-    # which is what load_routing_table(None) reads at call time. (Setting the
-    # env var here used to make the test depend on the absence of the user's
-    # real ~/.config file, which is flaky.)
-    # ROUTING_PATH + load_routing_table now live in notification_router (the
-    # routing concern was split out of macos_notifications for the 500-LOC cap);
-    # patch the attribute load_routing_table actually reads.
-    import divoom_client.notification_router as nrouter
-
-    monkeypatch.setattr(nrouter, "ROUTING_PATH", tmp_path / "nope.json")
+    monkeypatch.setenv("DIVOOM_CONTROL_ROUTING", str(tmp_path / "nope.json"))
     rules = load_routing_table()
     assert rules == DEFAULT_ROUTING
 
@@ -227,35 +215,18 @@ def test_router_rules_property_is_a_copy() -> None:
 # ── Default-path resolution ────────────────────────────────────────────
 
 
-def test_default_routing_path_is_under_xdg_config_home() -> None:
-    assert ROUTING_PATH.parent.name == "divoom-control"
-    assert ROUTING_PATH.name == "notification_routing.json"
-    # The XDG default is ~/.config/divoom-control/...
-    if not os.environ.get("DIVOOM_CONTROL_ROUTING"):
-        assert ROUTING_PATH.parent.parent.name == ".config"
+def test_the_default_routing_path_follows_a_home_moved_after_import(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("DIVOOM_CONTROL_ROUTING", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    saved = save_routing_table([("custom", NOTIFICATION_APPS["WHATSAPP"])])
+    assert saved == tmp_path / ".config" / "divoom-control" / "notification_routing.json"
+    assert load_routing_table() == [("custom", NOTIFICATION_APPS["WHATSAPP"])]
 
 
 def test_env_var_overrides_default_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     custom = tmp_path / "my-routing.json"
-    custom.write_text(json.dumps([["custom", NOTIFICATION_APPS["WHATSAPP"]]]))
+    custom.write_text(json.dumps([["from-env", NOTIFICATION_APPS["WHATSAPP"]]]))
     monkeypatch.setenv("DIVOOM_CONTROL_ROUTING", str(custom))
-    # The module-level constant is bound at import, but the
-    # the routing loader reads the env var
-    # indirectly via MacAppRouter.from_file(); we exercise the
-    # underlying mechanism here.
-    # Re-import to pick up the new env var? No — the public API
-    # is to pass routing_path explicitly. The env var is only
-    # honored by reloading the module; document that behavior.
-    from importlib import reload
-
-    # ROUTING_PATH is resolved from the env var at import of notification_router
-    # (where it now lives), so reload THAT module to pick up the override.
-    import divoom_client.notification_router as nrouter
-
-    reload(nrouter)
-    try:
-        assert str(nrouter.ROUTING_PATH) == str(custom)
-    finally:
-        # Reset by removing the env var and reloading again.
-        monkeypatch.delenv("DIVOOM_CONTROL_ROUTING", raising=False)
-        reload(nrouter)
+    assert load_routing_table() == [("from-env", NOTIFICATION_APPS["WHATSAPP"])]

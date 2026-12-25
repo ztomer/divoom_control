@@ -88,3 +88,11 @@ def test_missing_section_uses_defaults(tmp_path):
     p.write_text("[other]\nfoo = bar\n")
     cfg = dc.load_daemon_config(p, force=True)
     assert cfg == dc.DaemonConfig()
+
+
+def test_a_home_moved_after_import_is_where_the_default_file_goes(tmp_path, monkeypatch):
+    """DV.IMPORTBOUND: the path was read at import, so a test that moved HOME wrote the first one."""
+    monkeypatch.setattr(dc, "_cache", None)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert dc.load_daemon_config() == dc.DaemonConfig()
+    assert (tmp_path / ".config" / "divoom-control" / "daemon.ini").is_file()

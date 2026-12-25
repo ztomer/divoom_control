@@ -164,3 +164,10 @@ def test_the_quit_path_stops_the_menubar_by_its_identity(monkeypatch, tmp_path):
     finally:
         proc.kill()
         proc.wait(timeout=5)
+
+
+def test_a_home_moved_after_import_is_where_the_identities_live(tmp_path, monkeypatch):
+    """DV.IMPORTBOUND: an identity in the first HOME names a process of somebody else's app."""
+    monkeypatch.delenv(helper_identity.ENV_DIR, raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert helper_identity.run_dir() == tmp_path / ".config" / "divoom-control" / "run"

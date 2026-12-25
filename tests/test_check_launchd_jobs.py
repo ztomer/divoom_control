@@ -334,7 +334,7 @@ def test_the_gate_is_red_when_launchctl_cannot_be_read(gate, tree, monkeypatch):
     """Where there are LaunchAgents to judge, an unreadable launchd is red."""
     agents = tree / "LaunchAgents"
     agents.mkdir(exist_ok=True)
-    monkeypatch.setattr(gate, "AGENTS_DIR", agents)
+    monkeypatch.setattr(gate, "agents_dir", lambda: agents)
 
     def unreadable(run=None):
         raise gate.LaunchctlUnreadable("`launchctl list` exited 1")
@@ -383,7 +383,7 @@ def test_an_unreadable_launchd_is_red_when_this_repo_has_a_job_to_judge(gate, tr
     agents = tree / "LaunchAgents"
     agents.mkdir(exist_ok=True)
     _plist(agents / "com.divoom.x.plist", "com.divoom.x", ["/bin/sh"])
-    monkeypatch.setattr(gate, "AGENTS_DIR", agents)
+    monkeypatch.setattr(gate, "agents_dir", lambda: agents)
     monkeypatch.setattr(gate, "read_launchctl_status", _unreadable(gate))
     assert gate.main() == 1
 
@@ -397,7 +397,7 @@ def test_an_unreadable_launchd_is_a_warning_when_only_other_repos_jobs_exist(gat
     agents = tree / "LaunchAgents"
     agents.mkdir(exist_ok=True)
     _plist(agents / "com.example.other.plist", "com.example.other", ["/bin/sh"])
-    monkeypatch.setattr(gate, "AGENTS_DIR", agents)
+    monkeypatch.setattr(gate, "agents_dir", lambda: agents)
     monkeypatch.setattr(gate, "read_launchctl_status", _unreadable(gate))
     assert gate.main() == 0
     out = capsys.readouterr()

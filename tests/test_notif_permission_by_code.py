@@ -80,7 +80,7 @@ def test_the_gui_api_passes_the_code_through(monkeypatch):
     monkeypatch.setattr(api, "_client", lambda: Client(), raising=False)
     monkeypatch.setattr(sys, "platform", "darwin")
     fake = types.SimpleNamespace(
-        ROUTING_PATH=Path("/tmp/r.json"), load_routing_table=lambda: [], find_notification_db_path=lambda: None
+        routing_path=lambda: Path("/tmp/r.json"), load_routing_table=lambda: [], find_notification_db_path=lambda: None
     )
     monkeypatch.setitem(sys.modules, "divoom_client.macos_notifications", fake)
     assert api.start_notification_listener()["error_code"] == "notification_db_unreadable"

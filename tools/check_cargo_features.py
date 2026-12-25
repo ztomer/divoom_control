@@ -73,9 +73,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _tui import counted
 
 ROOT = Path(__file__).resolve().parent.parent
-INDEX_CACHE = Path.home() / ".cargo/registry/index"
 
 DEP_TABLES = ("dependencies", "dev-dependencies", "build-dependencies")
+
+
+def index_cache() -> Path:
+    return Path.home() / ".cargo/registry/index"
 
 
 # ── version + requirement handling ────────────────────────────────────────────
@@ -164,8 +167,8 @@ def index_entries(crate: str) -> tuple[dict, ...]:
     The on-disk cache is a NUL-separated stream of index lines; the version
     strings are not sorted, so sorting happens here.
     """
-    if not INDEX_CACHE.is_dir():
-        raise FileNotFoundError(f"no index cache at {INDEX_CACHE}")
+    if not index_cache().is_dir():
+        raise FileNotFoundError(f"no index cache at {index_cache()}")
 
     rel = crate.lower()
     if len(rel) == 1:
@@ -177,7 +180,7 @@ def index_entries(crate: str) -> tuple[dict, ...]:
     else:
         p = f"{rel[:2]}/{rel[2:4]}/{rel}"
 
-    hits = list(INDEX_CACHE.glob(f"*/.cache/{p}"))
+    hits = list(index_cache().glob(f"*/.cache/{p}"))
     if not hits:
         raise FileNotFoundError(f"{crate} is not in the local index cache — run `cargo fetch`")
 
@@ -290,8 +293,8 @@ def declared() -> dict[tuple[str, str, str], list[str]]:
 
 
 def main() -> int:
-    if not INDEX_CACHE.is_dir():
-        print(f"✗ no cargo index cache at {INDEX_CACHE} — cannot verify features", file=sys.stderr)
+    if not index_cache().is_dir():
+        print(f"✗ no cargo index cache at {index_cache()} — cannot verify features", file=sys.stderr)
         return 2
 
     findings: list[tuple[str, str, str, str, bool]] = []
