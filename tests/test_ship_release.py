@@ -27,9 +27,13 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+from collections import Counter
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+
+from tests.support.repo_template import RepoTemplate, git, run_root
 
 REPO = Path(__file__).resolve().parents[1]
 GOH = Path(os.environ.get("GOH_DIR") or Path.home() / "Projects" / "gates_of_heck")
@@ -82,29 +86,28 @@ def loopctl_stub(tmp: Path) -> str:
     return str(path)
 
 
-def git(cwd: Path, *args: str) -> str:
-    env = {
-        **os.environ,
-        "GIT_AUTHOR_NAME": "t",
-        "GIT_AUTHOR_EMAIL": "t@example.invalid",
-        "GIT_COMMITTER_NAME": "t",
-        "GIT_COMMITTER_EMAIL": "t@example.invalid",
-    }
-    done = subprocess.run(
-        ["git", *args], cwd=cwd, env=env, check=True, capture_output=True, text=True, stdin=subprocess.DEVNULL
-    )
-    return done.stdout.strip()
+BUILDS: Counter[str] = Counter()
 
 
-@pytest.fixture
-def work(tmp_path: Path) -> Path:
-    origin = tmp_path / "origin.git"
-    git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
-    w = tmp_path / "work"
-    git(tmp_path, "clone", "-q", str(origin), str(w))
+def _origin_and_clone(root: Path) -> Path:
+    origin, w = root / "origin.git", root / "work"
+    git(root, "init", "-q", "--bare", "-b", "main", str(origin))
+    git(root, "clone", "-q", str(origin), str(w))
     git(w, "checkout", "-q", "-b", "main")
-    (w / "scripts").mkdir()
-    (w / "scripts" / "lib").mkdir()
+    (w / "scripts" / "lib").mkdir(parents=True)
+    return w
+
+
+def _commit_and_push(w: Path) -> None:
+    git(w, "add", ".")
+    git(w, "commit", "-q", "-m", "base")
+    git(w, "push", "-q", "origin", "main")
+
+
+def _build_ship(root: Path) -> None:
+    """A clone carrying the kit, a stub release.sh and the version places at 1.0.0."""
+    BUILDS["work"] += 1
+    w = _origin_and_clone(root)
     for name in ("ship_release.sh", "bump_version.py", "lib/release_net.sh"):
         shutil.copy(REPO / "scripts" / name, w / "scripts" / name)
     (w / "scripts" / "release.sh").write_text(RELEASE_STUB)
@@ -114,10 +117,43 @@ def work(tmp_path: Path) -> Path:
         (w / crate / "Cargo.toml").write_text(f'[package]\nname = "{crate}"\nversion = "1.0.0"\n')
     (w / "Cargo.lock").write_text(LOCK)
     (w / "CHANGELOG.md").write_text(CHANGELOG)
-    git(w, "add", ".")
-    git(w, "commit", "-q", "-m", "base")
-    git(w, "push", "-q", "origin", "main")
-    return w
+    _commit_and_push(w)
+
+
+def _build_release(root: Path) -> None:
+    """A clone carrying the REAL release.sh and its libs, HEAD on origin/main, version 9.9.9."""
+    BUILDS["release_work"] += 1
+    w = _origin_and_clone(root)
+    shutil.copy(REPO / "scripts" / "release.sh", w / "scripts" / "release.sh")
+    for lib in (REPO / "scripts" / "lib").iterdir():
+        shutil.copy(lib, w / "scripts" / "lib" / lib.name)
+    (w / "pyproject.toml").write_text('[project]\nname = "x"\nversion = "9.9.9"\n')
+    (w / ".gatesrc").write_text("GOH_TAG_VERSION_SOURCES='pyproject:pyproject.toml'\n")
+    _commit_and_push(w)
+
+
+@pytest.fixture(scope="session")
+def ship_template(pytestconfig: pytest.Config, tmp_path_factory: pytest.TempPathFactory) -> RepoTemplate:
+    return RepoTemplate.shared(run_root(pytestconfig, tmp_path_factory), "ship_kit_template", _build_ship)
+
+
+@pytest.fixture(scope="session")
+def release_sh_template(pytestconfig: pytest.Config, tmp_path_factory: pytest.TempPathFactory) -> RepoTemplate:
+    return RepoTemplate.shared(run_root(pytestconfig, tmp_path_factory), "release_sh_template", _build_release)
+
+
+@pytest.fixture
+def work(ship_template: RepoTemplate, tmp_path: Path) -> Iterator[Path]:
+    """This test's own copy of the kit's clone, its origin beside it."""
+    yield ship_template.copy_to(tmp_path) / "work"
+    ship_template.assert_untouched()
+
+
+@pytest.fixture
+def release_work(release_sh_template: RepoTemplate, tmp_path: Path) -> Iterator[Path]:
+    """This test's own copy of release.sh's clone, its origin beside it."""
+    yield release_sh_template.copy_to(tmp_path) / "work"
+    release_sh_template.assert_untouched()
 
 
 def ship(
@@ -165,6 +201,14 @@ def test_bumps_every_version_place_cuts_the_changelog_and_commits(work):
     assert "## v1.0.1" in text and "the thing is fixed" in text
     assert text.index("## Unreleased") < text.index("## v1.0.1") < text.index("## v1.0.0")
     assert git(work, "log", "-1", "--format=%s") == "chore(release): version 1.0.1 - the thing is fixed"
+
+
+@pytest.mark.parametrize("ask", ["first", "second"])
+@pytest.mark.parametrize("fixture", ["work", "release_work"])
+def test_a_second_test_gets_a_copy_not_a_second_build(request, fixture, ask):
+    """DV.SPAWNRELEASEFIXTURE: each shape is built by the first test that asks for it, once a run."""
+    assert (request.getfixturevalue(fixture) / ".git").is_dir()
+    assert BUILDS[fixture] <= 1, f"the {ask} ask built {fixture} again"
 
 
 def test_pushes_the_release_commit_then_releases_without_waiting_on_ci(work):
@@ -254,26 +298,6 @@ def test_refuses_an_empty_unreleased(work):
 
 
 # ── release.sh's own ci_gate (the by-hand release) reads the same jobs the same way ────────────────────
-
-
-@pytest.fixture
-def release_work(tmp_path: Path) -> Path:
-    """A clone carrying the REAL release.sh and its libs, HEAD on origin/main, version 9.9.9."""
-    origin = tmp_path / "origin.git"
-    git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
-    w = tmp_path / "work"
-    git(tmp_path, "clone", "-q", str(origin), str(w))
-    git(w, "checkout", "-q", "-b", "main")
-    (w / "scripts" / "lib").mkdir(parents=True)
-    shutil.copy(REPO / "scripts" / "release.sh", w / "scripts" / "release.sh")
-    for lib in (REPO / "scripts" / "lib").iterdir():
-        shutil.copy(lib, w / "scripts" / "lib" / lib.name)
-    (w / "pyproject.toml").write_text('[project]\nname = "x"\nversion = "9.9.9"\n')
-    (w / ".gatesrc").write_text("GOH_TAG_VERSION_SOURCES='pyproject:pyproject.toml'\n")
-    git(w, "add", ".")
-    git(w, "commit", "-q", "-m", "base")
-    git(w, "push", "-q", "origin", "main")
-    return w
 
 
 def release(w: Path, ci: str) -> subprocess.CompletedProcess[str]:
