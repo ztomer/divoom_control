@@ -6,6 +6,8 @@ shipped milestone (per the project planning docs).
 
 ## Unreleased
 
+## v0.49.0 — A damaged settings file or a bad backup loses nothing; a corrected Wi-Fi token is kept and shown nowhere; names from the cloud are shown as text
+
 - **A Wi-Fi panel typed in again with the right token gets it (DV.TOKENCORRECTED).** Add kept the first token of an address it already had and said the panel was registered, so a panel with a mistyped token went on not answering until it was deleted. The new token replaces the old one now, and the page says which happened: added, a new token saved (used from the next connect), or nothing changed. An empty token field never wipes a saved token.
 - **A bad backup changes nothing (DV.TOKENCORRECTED).** Only four of a backup's eight parts were checked before the first write, so one with a bad `config.ini` replaced the walls, the Wi-Fi panels and the layout and then failed. Every part is checked first now, and a backup is not written with a part that a restore would refuse. The links are restored before the places, so the daemon cannot drop the place of a panel it has not read about yet.
 - **No path is fixed when a module is imported (DV.IMPORTBOUND).** The daemon settings, the helpers' identity files and the notification routing took their place from HOME when the client was imported, so a test that moved HOME later still read and wrote the first one: the owner's own files. They are asked for at each use now, as are the places three developer tools read. The push gate refuses a new one (`goh old-paths --bound`), which replaces this repo's own copy of that rule; three sites stay, counted with their reasons in `import_bound_seed.json`.
