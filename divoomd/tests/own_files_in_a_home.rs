@@ -98,9 +98,12 @@ async fn a_damaged_scan_file_empties_neither_the_layout_nor_the_wall() {
         divoomd::hotchannel_fetches::record_fetch(18, REAL, &[]).expect("recorded");
         assert_eq!(divoomd::hotchannel_fetches::load_runs().len(), run);
     }
-    let rules = vec![("mail".to_string(), 3)];
-    divoomd::notification_routing::save_routing_rules(&rules).expect("saved");
-    assert_eq!(divoomd::notification_routing::load_routing_rules(), rules);
+    #[cfg(target_os = "macos")] // the module is: notifications are read there alone
+    {
+        let rules = vec![("mail".to_string(), 3)];
+        divoomd::notification_routing::save_routing_rules(&rules).expect("saved");
+        assert_eq!(divoomd::notification_routing::load_routing_rules(), rules);
+    }
     let left = std::fs::read_dir(&conf).expect("list").flatten();
     assert!(!left
         .into_iter()

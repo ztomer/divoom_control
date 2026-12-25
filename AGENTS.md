@@ -103,10 +103,11 @@ outlived the fact twice, and the last time it did, v0.23.0 shipped on a red CI.
 Rust with BLE, the Python suite) and catches things before you spend a CI run.
 Run it before every push and before any release.
 
-**It runs on this machine only.** CI's `rust-core` and `rust-ble-linux` jobs run
-on Ubuntu, so a **Linux-only failure is invisible locally** — v0.23.0 shipped
-with a red `rust-core` for exactly that reason. A green `ci_local.sh` means "the
-macOS-reachable jobs pass", never "CI would be green".
+**A change under `divoomd/`, its tests included, is checked for Linux before it
+is committed: `./scripts/check_linux_build.sh`.** The push gate runs it, and
+`check_linux_all_features.sh` after it; `cargo test` on this Mac does not. v0.23.0
+shipped with a red `rust-core`, and the push of 2026-12-25 was refused for a test
+that named a module only macOS has. These two lint: no test runs on Linux here.
 
 **And never assume a red CI is billing — read the failure.** The whole point of
 the gate is that "red" and "out of credits" look identical from the outside. The
