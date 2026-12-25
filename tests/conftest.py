@@ -329,9 +329,12 @@ def rust_daemon_ctx():
     if os.path.exists(sp):
         os.remove(sp)
 
-    # Spawn divoomd as a subprocess
+    # Spawn divoomd as a subprocess. Its Bluetooth helper is a stand-in: the
+    # real one's first call makes macOS kill Python (DV.SPPBRIDGEDEAD).
+    stand_in = Path(__file__).parent / "support" / "spp_bridge_stand_in.sh"
     proc = subprocess.Popen(
         [str(bin_path), "--socket", sp],
+        env={**os.environ, "DIVOOM_PYTHON": str(stand_in)},
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,

@@ -6,10 +6,39 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
-use tokio::sync::{mpsc, Mutex};
+use tokio::sync::{mpsc, oneshot, Mutex};
 
 use crate::autoprobe::Protocol;
 use crate::response::{self, Frame};
+
+/// How long a bridge has to say what became of the connection.
+const CONNECT_LIMIT: Duration = Duration::from_secs(12);
+
+/// The bridge's word on the connection: made, or why not.
+type Word = Result<(), String>;
+
+/// Waits for the bridge's word. Its output can end without one, which drops the
+/// sender: then `exit`, how the bridge itself ended, is the answer. All of it is
+/// inside one `limit`, since a bridge can close its output and live on.
+async fn await_word(
+    word: oneshot::Receiver<Word>,
+    exit: impl std::future::Future<Output = std::io::Result<std::process::ExitStatus>>,
+    limit: Duration,
+) -> Result<(), String> {
+    let said = async {
+        match word.await {
+            Ok(said) => said,
+            Err(_) => Err(match exit.await {
+                Ok(status) => format!("the bridge ended before it connected ({status})"),
+                Err(why) => format!("the bridge ended before it connected ({why})"),
+            }),
+        }
+    };
+    match tokio::time::timeout(limit, said).await {
+        Ok(said) => said.map_err(|why| format!("SPP connection failed: {why}")),
+        Err(_) => Err("SPP connection timeout".to_string()),
+    }
+}
 
 pub struct SppTransport {
     child_stdin: Arc<Mutex<tokio::process::ChildStdin>>,
@@ -50,6 +79,15 @@ impl SppTransport {
         if let Some(k) = kind {
             cmd.args(["--kind", k]);
         }
+        Self::over(cmd, device_name).await
+    }
+
+    /// The link over the bridge that `cmd` starts. Its own function so that a
+    /// test hands in a bridge of its own: `DIVOOM_PYTHON` is the whole process's.
+    async fn over(
+        mut cmd: tokio::process::Command,
+        device_name: Option<&str>,
+    ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
         cmd.stdin(std::process::Stdio::piped());
         cmd.stdout(std::process::Stdio::piped());
         cmd.stderr(std::process::Stdio::inherit());
@@ -65,25 +103,23 @@ impl SppTransport {
             .ok_or("failed to open stdout of spp_bridge")?;
 
         let (tx, rx) = mpsc::channel::<Frame>(256);
-        let connected_notify = Arc::new(tokio::sync::Notify::new());
-        let conn_err = Arc::new(Mutex::new(None));
-
-        let conn_clone = connected_notify.clone();
-        let conn_err_clone = conn_err.clone();
+        let (say, word) = oneshot::channel::<Word>();
         tokio::spawn(async move {
+            // The first word is the connection's. The loop's end drops what is
+            // unsaid, and after "connected" it closes `tx`: a lost connection.
+            let mut say = Some(say);
             let mut reader = tokio::io::BufReader::new(stdout).lines();
             while let Ok(Some(line)) = reader.next_line().await {
                 if let Ok(val) = serde_json::from_str::<Value>(&line) {
                     let ty = val.get("type").and_then(|v| v.as_str()).unwrap_or("");
                     if ty == "connected" {
-                        conn_clone.notify_one();
+                        let _ = say.take().map(|say| say.send(Ok(())));
                     } else if ty == "disconnected" {
                         let err = val
                             .get("error")
                             .and_then(|v| v.as_str())
                             .unwrap_or("disconnected");
-                        *conn_err_clone.lock().await = Some(err.to_string());
-                        conn_clone.notify_one();
+                        let _ = say.take().map(|say| say.send(Err(err.to_string())));
                         break;
                     } else if ty == "notification" {
                         let cmd_id = val
@@ -106,18 +142,9 @@ impl SppTransport {
             }
         });
 
-        // Wait for connection callback
-        tokio::select! {
-            () = connected_notify.notified() => {}
-            () = tokio::time::sleep(Duration::from_secs(12)) => {
-                let _ = child.kill().await;
-                return Err("SPP connection timeout".into());
-            }
-        }
-
-        if let Some(ref err) = *conn_err.lock().await {
+        if let Err(why) = await_word(word, child.wait(), CONNECT_LIMIT).await {
             let _ = child.kill().await;
-            return Err(format!("SPP connection failed: {err}").into());
+            return Err(why.into());
         }
 
         // Auto-run probe to set correct framing (SPP defaults to Basic but can be IosLe)
@@ -358,3 +385,7 @@ impl SppTransport {
         Ok(true)
     }
 }
+
+#[cfg(test)]
+#[path = "spp_tests.rs"]
+mod tests;

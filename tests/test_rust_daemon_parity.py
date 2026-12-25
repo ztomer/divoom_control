@@ -180,15 +180,20 @@ def test_rust_status_with_nothing_connected_reports_nothing():
             os.remove(sp)
 
 
-def test_rust_spp_connect_failure_integration(rust_daemon_ctx):
-    client = rust_daemon_ctx
-    # Attempting to connect to a dummy MAC with use_ios_le_protocol=False
-    # should trigger the SppTransport path, spawning spp_bridge.py.
-    # It will fail (due to no such device) and return an SPP-specific connection error.
-    reply = client.connect_device(mac="11:22:33:44:55:66", use_ios_le_protocol=False)
+@pytest.mark.parametrize(
+    ("mac", "why"),
+    [
+        ("00:00:00:00:00:01", "the stand-in reaches no panel"),
+        ("00:00:00:00:00:03", "the bridge ended before it connected (exit status: 3)"),
+    ],
+    ids=["the helper says why", "the helper dies without a word"],
+)
+def test_rust_spp_connect_failure_integration(rust_daemon_ctx, mac, why):
+    """`use_ios_le_protocol=False` is the Classic Bluetooth path: the daemon starts its helper, here
+    `tests/support/spp_bridge_stand_in.sh`, and hands on what became of it."""
+    reply = rust_daemon_ctx.connect_device(mac=mac, use_ios_le_protocol=False)
     assert reply["success"] is False
-    # The error message should indicate SPP connection failure
-    assert "spp" in reply.get("error", "").lower()
+    assert reply["error"] == f"connect SPP failed: SPP connection failed: {why}"
 
 
 def test_rust_set_clock_rich(rust_daemon_ctx):
