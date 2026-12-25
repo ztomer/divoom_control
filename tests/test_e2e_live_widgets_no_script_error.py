@@ -29,6 +29,7 @@ const answers = {
     get_system_stats_preview: {ok: true, stats: {cpu: 42, mem: 61, battery: 88}, preview: ""},
     get_weather_preview: {ok: true, size: 16, preview: "", temperature_c: -3, weather: 8, location: "Oslo"},
     live_job_list: {success: true, jobs: []},
+    store_notes: [],
 };
 window.pywebview = { api: new Proxy({}, { get: (_t, name) => (...args) => {
     window.__calls[name] = (window.__calls[name] || 0) + 1;
