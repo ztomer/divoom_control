@@ -52,7 +52,11 @@ def _isolate_home() -> None:
     import tempfile
 
     real = Path(pwd.getpwuid(os.getuid()).pw_dir)
-    if os.environ.get("DIVOOM_TEST_HOME") == os.environ.get("HOME"):
+    # Each xdist worker has a home of its own: one daemon at a time keeps a
+    # home's panel record, and two workers' daemons run at once.
+    worker = os.environ.get("PYTEST_XDIST_WORKER", "")
+    is_isolated = os.environ.get("DIVOOM_TEST_HOME") == os.environ.get("HOME")
+    if is_isolated and os.environ.get("DIVOOM_TEST_HOME_WORKER", "") == worker:
         return  # a child of an isolated run: already isolated
     os.environ.setdefault("CARGO_HOME", str(real / ".cargo"))
     os.environ.setdefault("RUSTUP_HOME", str(real / ".rustup"))
@@ -78,6 +82,7 @@ def _isolate_home() -> None:
             (fake / rel).symlink_to(src)
     os.environ["HOME"] = str(fake)
     os.environ["DIVOOM_TEST_HOME"] = str(fake)
+    os.environ["DIVOOM_TEST_HOME_WORKER"] = worker
     # Every daemon a test spawns logs here, never into the app's own log.
     os.environ["DIVOOM_DAEMON_LOG"] = str(fake / "divoomd.log")
     atexit.register(shutil.rmtree, fake, True)

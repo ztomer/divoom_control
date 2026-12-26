@@ -51,24 +51,23 @@ pub(crate) async fn cmd_panel_set(daemon: &Daemon, args: &Value) -> Value {
         Err(why) => return err_code(ErrorCode::BadRequest, &why),
     };
     let address = args["address"].as_str().unwrap_or_default();
-    if daemon.panels.snapshot().at(address).is_none() {
-        // A link makes a panel known, unless the record could not be changed.
-        if let Some(why) = daemon.panels.status()["refused"].as_str() {
-            let why = format!("panel_set: the panel at '{address}' could not be kept: {why}");
-            return err_code(ErrorCode::Internal, &why);
+    let mut is_known = false;
+    let said = daemon.panels.change("its model", |r| {
+        let at = r.panels.iter().position(|p| p.is_at(address));
+        is_known = at.is_some();
+        if let Some(at) = at {
+            r.say_model(at, model);
         }
+    });
+    // First why nothing can be changed: that keeps a linked panel unknown too.
+    if let Err(why) = said {
+        return err_code(ErrorCode::Internal, &why);
+    }
+    if !is_known {
         return err_code(
             ErrorCode::UnknownDevice,
             &format!("panel_set: no panel is known at '{address}'"),
         );
-    }
-    let said = daemon.panels.change("its model", |r| {
-        if let Some(at) = r.panels.iter().position(|p| p.is_at(address)) {
-            r.say_model(at, model);
-        }
-    });
-    if let Err(why) = said {
-        return err_code(ErrorCode::Internal, &why);
     }
     let event = crate::daemon_connect::owned_devices_payload(daemon).await;
     let _ = daemon.tx.send(event);

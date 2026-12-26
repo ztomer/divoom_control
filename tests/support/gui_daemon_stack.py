@@ -125,9 +125,6 @@ class IsolatedStack:
             stdin=subprocess.DEVNULL,
             # Its own process group, so close() reaches what it forks.
             start_new_session=True,
-            # One daemon at a time keeps a panel record: the suites' shared home
-            # may hold another's.
-            env={**os.environ, "DIVOOM_PANELS_PATH": str(Path(self.fake_home) / "panels.json")},
         )
         self._wait_for_socket(self.socket_path, socket_timeout)
 

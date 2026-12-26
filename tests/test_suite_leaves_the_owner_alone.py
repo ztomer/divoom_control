@@ -62,6 +62,15 @@ def test_the_suite_does_not_see_the_users_home():
     assert home.name.startswith(browser_reaper.HOME_PREFIX), home
 
 
+def test_a_worker_shares_its_home_with_no_other():
+    """One daemon at a time keeps a home's panel record (DV.PANELREGISTRY): with one home for
+    all workers, a daemon in one could not write down its panels while another's ran."""
+    from tests.support import browser_reaper
+
+    owner = (Path.home() / browser_reaper.OWNER_FILE).read_text().splitlines()[0]
+    assert owner == str(os.getpid())
+
+
 def test_the_owner_check_refuses_every_way_in(tmp_path):
     """The check above, on planted homes: each way into the owner's state is named,
     and a home in a lane's scratch under the real home is not."""
