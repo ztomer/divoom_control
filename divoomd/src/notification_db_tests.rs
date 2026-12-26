@@ -116,8 +116,15 @@ fn the_database_is_looked_for_in_the_user_folder_and_then_in_the_home() {
 /// user folder, which no test can move.
 #[test]
 fn the_daemon_finds_the_database_of_its_own_home() {
+    // Other tests move HOME, and one that is over may still be deleting its
+    // own: under their lock, this one has its own too.
+    let _guard = crate::cloud::TEST_MUTEX
+        .get_or_init(|| tokio::sync::Mutex::new(()))
+        .blocking_lock();
+    let own = tempfile::tempdir().unwrap();
+    std::env::set_var("HOME", own.path());
     let home = crate::home::home().unwrap();
-    assert!(crate::home::under_test_harness(), "a throwaway home");
+    assert_eq!(home, own.path());
     let path = home.join("Library/Group Containers/group.com.apple.usernoted/db2/db");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(&path, "").unwrap();
