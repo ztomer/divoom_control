@@ -382,10 +382,10 @@ impl TryFrom<u8> for Command {
     }
 }
 
-impl TryFrom<&str> for Command {
-    type Error = &'static str;
+impl core::str::FromStr for Command {
+    type Err = &'static str;
 
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         crate::command_names::command(value).ok_or("unknown divoom command name")
     }
 }

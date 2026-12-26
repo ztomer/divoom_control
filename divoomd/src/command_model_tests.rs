@@ -35,7 +35,7 @@ fn every_name_resolves_and_names_its_command() {
         // The canonical name is the one the variant reports; an alias
         // resolves to the same command but is not its `name()`.
         if *name == cmd.name() {
-            assert_eq!(Command::try_from(*name), Ok(*cmd));
+            assert_eq!(name.parse(), Ok(*cmd));
         }
     }
 }
@@ -101,6 +101,10 @@ fn the_generic_ack_set_is_commands_and_nothing_else() {
 fn an_unknown_name_and_an_unknown_id_both_refuse() {
     assert_eq!(command("set nothing"), None);
     assert_eq!(command(""), None);
+    assert_eq!(
+        "set nothing".parse::<Command>(),
+        Err("unknown divoom command name")
+    );
     assert_eq!(command_id("SET VOLUME"), None, "lookup is case-sensitive");
     // 0x00 is not in the protocol; a `as u8` cast here would invent one.
     assert_eq!(Command::try_from(0x00_u8), Err(0x00));
