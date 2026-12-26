@@ -240,6 +240,40 @@ pub fn of_model(model: &str, source: &'static str) -> Option<Panel> {
     })
 }
 
+/// A model an owner can say a panel is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Choice {
+    /// What to read: the name such a panel sends out from the factory.
+    pub name: String,
+    /// The vendor app's name for it, which is what the record keeps.
+    pub model: &'static str,
+    pub pixels: u32,
+}
+
+/// Every model an owner can choose, by name: those of [`NAME_PREFIXES`], once
+/// each. Two models whose names differ in case alone say their app name too.
+#[must_use]
+pub fn choices() -> Vec<Choice> {
+    let mut all: Vec<Choice> = Vec::new();
+    for &(name, model) in NAME_PREFIXES {
+        if all.iter().all(|c| c.model != model) {
+            all.push(Choice {
+                name: name.to_string(),
+                model,
+                pixels: pixels_of(model),
+            });
+        }
+    }
+    let names: Vec<String> = all.iter().map(|c| c.name.to_lowercase()).collect();
+    for (choice, name) in all.iter_mut().zip(&names) {
+        if names.iter().filter(|n| *n == name).count() > 1 {
+            choice.name = format!("{} ({})", choice.name, choice.model);
+        }
+    }
+    all.sort_by_key(|c| c.name.to_lowercase());
+    all
+}
+
 impl Panel {
     /// The fields every device entry carries: what the panel is, how big,
     /// what shape it is, how that was decided, what the vendor app enables

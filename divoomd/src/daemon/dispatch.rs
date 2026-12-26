@@ -44,6 +44,8 @@ pub(super) async fn dispatch(daemon: &Daemon, req: Request) -> Value {
 
         #[cfg(feature = "ble")]
         "scan" => daemon.cmd_scan(&req).await,
+        "panel_models" => crate::panel_set::cmd_panel_models(),
+        "panel_set" => crate::panel_set::cmd_panel_set(daemon, &req.args).await,
         "connect" => daemon.cmd_connect(&req).await,
         "select_device" => crate::daemon_connect::cmd_select_device(daemon, &req).await,
         "disconnect" => disconnect(daemon, req).await,

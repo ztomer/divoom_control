@@ -277,13 +277,27 @@ impl Record {
         }
         let panel = &mut self.panels[at];
         panel.heard_name = Some(name.to_string());
-        if panel.is_practice() {
+        if panel.is_practice() && panel.model_by == Some(By::Heard) {
             // A test links one again as another model.
             (panel.model, panel.model_by) = (None, None);
         }
         if panel.model.is_none() {
             panel.model = panel_model::from_name(Some(name)).model.map(str::to_string);
             panel.model_by = panel.model.as_ref().map(|_| By::Heard);
+        }
+    }
+
+    /// The owner says the panel at place `at` is a `model`; `None` takes that
+    /// back, and its name decides again.
+    pub(crate) fn say_model(&mut self, at: usize, model: Option<&str>) {
+        let panel = &mut self.panels[at];
+        if model.is_none() && panel.model_by != Some(By::Owner) {
+            return;
+        }
+        panel.model = model.map(str::to_string);
+        panel.model_by = model.map(|_| By::Owner);
+        if let (None, Some(name)) = (model, panel.heard_name.clone()) {
+            self.hear(at, &name);
         }
     }
 

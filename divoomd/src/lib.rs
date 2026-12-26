@@ -127,6 +127,9 @@ pub mod panel_features;
 pub mod panel_id;
 pub mod panel_model;
 pub mod panel_screens;
+pub mod panel_set;
+#[cfg(test)]
+mod panel_set_tests;
 #[cfg(test)]
 mod panel_size_tests;
 pub mod panels;

@@ -91,6 +91,8 @@ pub const COMMAND_ARGS: &[(&str, &[Required])] = &[
     ("get_device_activity", &[]),
     ("owned_devices", &[]),
     ("screen_previews", &[]),
+    ("panel_models", &[]),
+    ("panel_set", &[&[("address", Str)]]),
     (
         "custom_art_push",
         &[&[("slots", Object), ("file_ids", Array)]],
