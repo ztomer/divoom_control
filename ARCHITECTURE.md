@@ -103,17 +103,17 @@ menu-bar agent is macOS-only.
 **Intel Macs are not supported** (R66) — Apple dropped them, so did we. 32-bit
 targets are not supported on any OS.
 
-This was pinned by `scripts/build_libdivoom.sh` (a hard `exit 1` per reject
-branch, driven by `DIVOOM_BUILD_OS`/`DIVOOM_BUILD_ARCH` so both directions were
-testable) with `tests/test_build_platform_gate.py` on top. Both went with the C
-encoder library on 2026-09-25 (phase L4) — a gate whose subject no longer exists
-cannot run. What enforces the policy now: `scripts/release.sh` constrains the
-cask to `arch: :arm64` (without it Homebrew installs the arm64 DMG on an Intel
-Mac), `scripts/check_linux_build.sh` pins the Linux target triple, and CI builds
-on declared runners. **A new native build script needs the gate back** — the
-house policy is in the `target-platform-policy` skill, and the shape that
-worked is a hard failure per reject branch with an overridable `OS`/`ARCH` seam,
-never an `arch` `case` whose `*)` warns and builds anyway.
+`scripts/lib/platform_gate.sh` holds the rule: `divoom_platform_verdict` decides
+for one OS and architecture, and `divoom_platform_gate` ends the calling script on
+a refusal. Every build and install script calls the gate before it does anything,
+with the policy it needs (`core` may build on 64-bit Linux, `macos` may not), and
+`DIVOOM_BUILD_OS`/`DIVOOM_BUILD_ARCH` stand in for `uname`, so both directions are
+tested on one machine (`tests/test_build_platform_gate.py`). Beside it,
+`scripts/release.sh` constrains the cask to `arch: :arm64` (without it Homebrew
+installs the arm64 DMG on an Intel Mac), `scripts/check_linux_build.sh` pins the
+Linux target triple, and CI builds on declared runners. **A new native build
+script calls the gate too**: a hard failure per reject branch, never an `arch`
+`case` whose `*)` warns and builds anyway (skill `target-platform-policy`).
 
 ## Library system overview
 

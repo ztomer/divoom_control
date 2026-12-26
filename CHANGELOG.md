@@ -7,6 +7,7 @@ shipped milestone (per the project planning docs).
 ## Unreleased
 
 - **The Rust code passes the clippy of Rust 1.101 (EST.CLIPPY1101).** Its new lint `try_from_instead_of_from_str` refused how a command is found by its name, so no push could go out. `Command` reads a name through `FromStr` now (`"set volume".parse()`), in the generator too, with the same refusal for a name the protocol does not have.
+- **The platform gate answers for every host in one shell (DV.SPAWNPLATFORMROWS).** Its test started one bash for each of six build scripts on each of twenty hosts. The decision is a function that returns now (`divoom_platform_verdict` in `scripts/lib/platform_gate.sh`), so one bash gives all 120 answers; `divoom_platform_gate` ends the script on a refusal as before, with the same words. Two real runs of each script, one refused and one accepted, are held to the gate's exact output in an environment with no tools, so a script that does anything before it asks fails. Bash starts 120 to 13, processes 587 to 50, CPU 3.2 s to 1.0 s.
 
 ## v0.50.0 — A panel of an unknown model is asked about and never sent the wrong size; mirroring of macOS notifications can start; a Bluetooth helper that dies is reported at once
 

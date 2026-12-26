@@ -24,9 +24,16 @@ SEAM: the scripts read DIVOOM_BUILD_OS / DIVOOM_BUILD_ARCH instead of calling
 DIVOOM_BUILD_GATE_ONLY stops the caller immediately after the gate, so the ACCEPT
 direction does not have to do the slow work.
 
+THIRTEEN SHELLS, NOT 120 (DV.SPAWNPLATFORMROWS). One bash per entry point and host
+asked the same library the same question over and over. The library's decision
+returns now (`divoom_platform_verdict`), so one bash answers for every entry point
+on every host, each with the policy and the reason its own call names. Two real
+runs per entry point, one refused and one accepted, show that the script asks
+before it does anything and stops at the answer.
+
 TEETH: every case here was watched red. Delete a rejection branch from
 `platform_gate.sh` and its rows go red; drop the `divoom_platform_gate` call from
-an entry point and that entry point's rows go red; narrow the accepted-arch list
+an entry point and that entry point's runs go red; narrow the accepted-arch list
 and the accept rows go red.
 
 HONEST SCOPE: this is about the scripts a person runs. `.github/workflows/*.yml`
@@ -35,9 +42,12 @@ names its own `runs-on` runner, and that label is its platform contract.
 
 from __future__ import annotations
 
-import os
 import re
+import shlex
+import shutil
 import subprocess
+from collections.abc import Iterator
+from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
@@ -57,113 +67,214 @@ ENTRY_POINTS: tuple[tuple[str, str], ...] = (
     ("scripts/make_dev_daemon_app.sh", "macos"),
 )
 
-# Every entry point, plus which of them may run on Linux.
 ALL_SCRIPTS = [script for script, _ in ENTRY_POINTS]
-CORE_SCRIPTS = [script for script, policy in ENTRY_POINTS if policy == "core"]
-MACOS_SCRIPTS = [script for script, policy in ENTRY_POINTS if policy == "macos"]
 
 # The gate must stop a script at the gate. Every gated script exits within
-# milliseconds, so a case that reaches this bound did NOT stop there -- it began
-# the real build, which in the pre-gate tree means `install.sh` installs and
-# `build.sh` compiles. A loud failure beats a test suite that suddenly builds an
-# app, and it names the cause.
+# milliseconds, so a case that reaches this bound did NOT stop there.
 GATE_DEADLINE_S = 30
+
+GATE_CALL_RE = re.compile(r"^\s*divoom_platform_gate\s+(core|macos)\b")
+
+MAX_STARTS = 13  # the whole table once, and two real runs for each entry point
+_starts: list[str] = []
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _one_shell_answers_for_every_host() -> Iterator[None]:
+    """A row that starts a shell of its own is how this file came to 120 of them."""
+    _starts.clear()
+    yield
+    assert len(_starts) <= MAX_STARTS, f"{len(_starts)} bash starts, at most {MAX_STARTS}: {_starts}"
+
+
+@pytest.fixture(scope="module")
+def bare_env(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
+    """An environment in which a script can find itself and nothing else.
+
+    PATH holds `dirname` alone, and the house TUI (one script loads it before the
+    gate) is an empty file. A script that did not stop at the gate dies at its
+    first tool instead of installing an app, and a tool called BEFORE the gate
+    leaves its "command not found" beside the gate's own words.
+    """
+    root = tmp_path_factory.mktemp("bare")
+    dirname = shutil.which("dirname")
+    assert dirname, "no dirname on this host"
+    (root / "bin").mkdir()
+    (root / "bin" / "dirname").symlink_to(dirname)
+    (root / "goh" / "tui").mkdir(parents=True)
+    (root / "goh" / "tui" / "lib.sh").touch()
+    return {"PATH": str(root / "bin"), "HOME": str(root), "GOH_DIR": str(root / "goh")}
+
+
+def _bash(what: str, *args: str, env: dict[str, str], rows: str = "") -> subprocess.CompletedProcess[str]:
+    """The one place this file starts a shell, so the starts can be counted."""
+    _starts.append(what)
+    bash = shutil.which("bash")
+    assert bash, "no bash on this host"
+    try:
+        return subprocess.run(
+            [bash, *args],
+            cwd=REPO,
+            capture_output=True,
+            text=True,
+            input=rows,
+            timeout=GATE_DEADLINE_S,
+            env=env,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        pytest.fail(f"{what} did not stop at the platform gate within {GATE_DEADLINE_S}s: it started real work")
+
+
+def _gate_call(script: str) -> tuple[str, str]:
+    """The policy and the reason SCRIPT itself hands to the gate."""
+    lines = (REPO / script).read_text(encoding="utf-8").splitlines()
+    calls = [shlex.split(line)[1:] for line in lines if GATE_CALL_RE.match(line)]
+    assert len(calls) == 1, f"{script}: expected one divoom_platform_gate call, found {calls}"
+    policy, why = calls[0]
+    return policy, why
+
+
+# ── the table: every entry point on every host ──────────────────────────────
+
 
 INTEL_ARCHES = ["x86_64", "amd64"]
 WIDE_ARCHES = ["i686", "i386", "armv7l", "armhf", "riscv64"]
 UNSUPPORTED_OSES = ["FreeBSD", "OpenBSD", "SunOS", "Windows_NT"]
 
+HOSTS: list[tuple[str, str]] = [
+    *(("Darwin", arch) for arch in INTEL_ARCHES),
+    *((os_name, arch) for os_name in ("Linux", "Darwin") for arch in WIDE_ARCHES),
+    *((os_name, "x86_64") for os_name in UNSUPPORTED_OSES),
+    ("Darwin", "arm64"),
+    *(("Linux", arch) for arch in ("x86_64", "amd64", "aarch64")),
+]
 
-def _run(script: str, os_name: str, arch: str) -> subprocess.CompletedProcess[str]:
-    """Drive one entry point's seam, stopping it at the gate."""
-    try:
-        return subprocess.run(
-            ["bash", script],
-            cwd=REPO,
-            capture_output=True,
-            text=True,
-            stdin=subprocess.DEVNULL,
-            timeout=GATE_DEADLINE_S,
-            env={
-                **os.environ,
-                "DIVOOM_BUILD_OS": os_name,
-                "DIVOOM_BUILD_ARCH": arch,
-                "DIVOOM_BUILD_GATE_ONLY": "1",
-            },
-            check=False,
+
+@dataclass(frozen=True)
+class Expected:
+    """What the gate must answer for one kind of host, and why it matters."""
+
+    status: int
+    says: tuple[str, ...] = ()
+
+
+def _expected(policy: str, os_name: str, arch: str) -> Expected:
+    """The policy, written a second time and in other words than the gate's."""
+    if os_name not in ("Darwin", "Linux"):
+        # An unsupported OS must HARD-FAIL. R67: the OS branch printed "Building
+        # a generic .so with -shared." and kept going, shipping a binary for a
+        # platform nobody has compiled, run, or tested.
+        return Expected(1, ("Unsupported OS", os_name))
+    if arch in WIDE_ARCHES:
+        # 32-bit and exotic hosts previously fell through to a silent build.
+        return Expected(1, ("64-bit only", arch))
+    if os_name == "Darwin" and arch in INTEL_ARCHES:
+        # Apple dropped Intel Macs; so did we. The message must not imply Linux
+        # x86_64 is gone too -- it isn't.
+        return Expected(1, ("Intel", arch, "Linux x86_64 remains supported"))
+    if os_name == "Linux" and policy == "macos":
+        # The .app/.dmg/.dylib scripts are macOS by construction -- a TCC
+        # artifact, a MediaRemote private framework -- and must say so.
+        return Expected(1, ("macOS-only",))
+    # Apple silicon for all of them, and 64-bit Linux for the daemon core (the
+    # `rust-core` CI job builds it on Ubuntu): the gate must not over-reject.
+    return Expected(0)
+
+
+# Reads "script, policy, why, os, arch" lines and answers each with the verdict's
+# own words between two marks. Then the gate itself is asked once with nothing
+# set, so that what it leaves behind for build.sh can be read.
+ASK_ALL = r"""
+set -euo pipefail
+. "$1"
+while IFS=$'\t' read -r script policy why os arch; do
+  printf '@row %s %s %s\n' "$script" "$os" "$arch"
+  status=0
+  divoom_platform_verdict "$policy" "$why" "$os" "$arch" 2>&1 || status=$?
+  printf '@status %s\n' "$status"
+done
+uname() { if [ "$1" = -s ]; then echo Linux; else echo aarch64; fi; }
+divoom_platform_gate core
+declare -p DIVOOM_BUILD_OS DIVOOM_BUILD_ARCH
+"""
+ANSWER_RE = re.compile(r"^@row (\S+) (\S+) (\S+)\n(.*?)^@status (\d+)\n", re.M | re.S)
+
+
+def test_every_entry_point_answers_for_every_host(bare_env: dict[str, str]) -> None:
+    """Six entry points on twenty hosts, each row judged and named by itself."""
+    calls = {script: _gate_call(script) for script in ALL_SCRIPTS}
+    assert {script: policy for script, (policy, _) in calls.items()} == dict(ENTRY_POINTS)
+    rows = [(script, os_name, arch) for script in ALL_SCRIPTS for os_name, arch in HOSTS]
+    r = _bash(
+        "the table",
+        "-c",
+        ASK_ALL,
+        "ask-all",
+        GATE,
+        env=bare_env,
+        rows="".join("\t".join((script, *calls[script], os_name, arch)) + "\n" for script, os_name, arch in rows),
+    )
+    answers = {(m[1], m[2], m[3]): (int(m[5]), m[4]) for m in ANSWER_RE.finditer(r.stdout)}
+
+    wrong: list[str] = []
+    for script, os_name, arch in rows:
+        row = f"{script} on {os_name}/{arch}"
+        if (script, os_name, arch) not in answers:
+            wrong.append(f"{row}: no answer")
+            continue
+        status, text = answers[script, os_name, arch]
+        want = _expected(calls[script][0], os_name, arch)
+        if status != want.status:
+            wrong.append(f"{row}: status {status}, expected {want.status}: {text!r}")
+        wrong += [f"{row}: the refusal must say {say!r}: {text!r}" for say in want.says if say not in text]
+        if want.status == 0 and text:
+            wrong.append(f"{row}: accepted, yet it says {text!r}")
+        if "generic" in text.lower():
+            wrong.append(f"{row}: the gate must refuse, not announce a fallback build: {text!r}")
+    assert not wrong, f"{len(wrong)} wrong of {len(rows)} rows:\n  " + "\n  ".join(wrong) + f"\n{r.stderr}"
+
+    # build.sh branches on these two after the gate, so they must hold what the
+    # gate read from `uname` and reach the programs it starts.
+    left_behind = r.stdout.rsplit("@status", 1)[1].splitlines()[1:]
+    assert (r.returncode, r.stderr) == (0, ""), r.stderr
+    assert left_behind == ['declare -x DIVOOM_BUILD_OS="Linux"', 'declare -x DIVOOM_BUILD_ARCH="aarch64"']
+
+
+# ── the real scripts: asked first, and obeyed ───────────────────────────────
+
+
+def _run_to_the_gate(script: str, os_name: str, arch: str, env: dict[str, str]) -> tuple[int, str, str]:
+    r = _bash(
+        f"{script} on {os_name}/{arch}",
+        script,
+        env={**env, "DIVOOM_BUILD_OS": os_name, "DIVOOM_BUILD_ARCH": arch, "DIVOOM_BUILD_GATE_ONLY": "1"},
+    )
+    return r.returncode, r.stdout, r.stderr
+
+
+@pytest.mark.parametrize(("script", "policy"), ENTRY_POINTS)
+def test_a_refused_host_stops_the_script_before_any_work(script: str, policy: str, bare_env: dict[str, str]) -> None:
+    """The whole output is the refusal: nothing ran before it, nothing after it."""
+    if policy == "core":
+        host = ("Darwin", "x86_64")
+        refusal = (
+            "✗ macOS Intel (x86_64) is not supported — Apple silicon (arm64) only.\n"
+            "  Linux x86_64 remains supported; this gate is macOS-specific.\n"
         )
-    except subprocess.TimeoutExpired:
-        pytest.fail(
-            f"{script} did not stop at the platform gate within "
-            f"{GATE_DEADLINE_S}s ({os_name}/{arch}): it ignored "
-            f"DIVOOM_BUILD_GATE_ONLY and started real work"
-        )
-
-
-@pytest.mark.parametrize("script", ALL_SCRIPTS)
-@pytest.mark.parametrize("arch", INTEL_ARCHES)
-def test_macos_intel_is_rejected(script: str, arch: str) -> None:
-    """Apple dropped Intel Macs; so did we. macOS x86_64 must not build."""
-    r = _run(script, "Darwin", arch)
-    assert r.returncode == 1, f"{script}: macOS/{arch} should be rejected, got {r.returncode}"
-    assert "Intel" in r.stderr, f"{script}: the refusal must name the Intel case"
-    assert arch in r.stderr, f"{script}: the refusal must name the arch"
-    # The message must not imply Linux x86_64 is gone too -- it isn't.
-    assert "Linux x86_64 remains supported" in r.stderr
-
-
-@pytest.mark.parametrize("script", ALL_SCRIPTS)
-@pytest.mark.parametrize("arch", WIDE_ARCHES)
-@pytest.mark.parametrize("os_name", ["Linux", "Darwin"])
-def test_32bit_is_rejected_on_every_os(script: str, os_name: str, arch: str) -> None:
-    """32-bit and exotic hosts previously fell through to a silent build."""
-    r = _run(script, os_name, arch)
-    assert r.returncode == 1, f"{script}: {os_name}/{arch} should be rejected, got {r.returncode}"
-    assert "64-bit only" in r.stderr
-
-
-@pytest.mark.parametrize("script", ALL_SCRIPTS)
-@pytest.mark.parametrize("os_name", UNSUPPORTED_OSES)
-def test_unsupported_os_is_rejected(script: str, os_name: str) -> None:
-    """An unsupported OS must HARD-FAIL, not fall through to a generic build.
-
-    R67: the OS branch printed "Unsupported OS: X. Building a generic .so with
-    -shared." and kept going, shipping a binary for a platform nobody has
-    compiled, run, or tested -- the same silent-untested-binary failure the arch
-    branch was hardened against one round earlier.
-    """
-    r = _run(script, os_name, "x86_64")
-    assert r.returncode == 1, f"{script}: {os_name} should be rejected, got {r.returncode}"
-    assert "Unsupported OS" in r.stderr
-    assert "generic" not in (r.stdout + r.stderr).lower(), "the gate must refuse, not announce a fallback build"
-
-
-@pytest.mark.parametrize("script", ALL_SCRIPTS)
-def test_apple_silicon_is_accepted(script: str) -> None:
-    """The gate must not over-reject: this machine builds all of these."""
-    r = _run(script, "Darwin", "arm64")
-    assert r.returncode == 0, f"{script}: Darwin/arm64 should pass, stderr={r.stderr}"
-    assert "gate ok" in r.stdout
-    assert "Darwin/arm64" in r.stdout
-
-
-@pytest.mark.parametrize("script", ALL_SCRIPTS)
-@pytest.mark.parametrize("arch", ["x86_64", "amd64", "aarch64"])
-def test_linux_is_accepted_by_the_core_build_only(script: str, arch: str) -> None:
-    """Linux x86_64/aarch64 stays supported for the daemon core, and only there.
-
-    The daemon core is cross-platform (the `rust-core` CI job builds it on
-    Ubuntu); the .app/.dmg/.dylib scripts are macOS by construction -- a TCC
-    artifact, a MediaRemote private framework -- and must say so rather than
-    produce something for a platform the author cannot run.
-    """
-    r = _run(script, "Linux", arch)
-    if script in CORE_SCRIPTS:
-        assert r.returncode == 0, f"{script}: Linux/{arch} should pass, stderr={r.stderr}"
-        assert "gate ok" in r.stdout
     else:
-        assert r.returncode == 1, f"{script}: Linux/{arch} should be refused, got {r.returncode}"
-        assert "macOS-only" in r.stderr
+        host = ("Linux", "x86_64")
+        refusal = f"✗ macOS-only: {_gate_call(script)[1]} (got Linux/x86_64).\n"
+    assert _run_to_the_gate(script, *host, bare_env) == (1, "", refusal)
+
+
+@pytest.mark.parametrize(("script", "policy"), ENTRY_POINTS)
+def test_an_accepted_host_passes_the_gate_and_did_nothing_before(
+    script: str, policy: str, bare_env: dict[str, str]
+) -> None:
+    """Apple silicon for the macOS scripts, Linux for the one that builds there."""
+    host = ("Linux", "x86_64") if policy == "core" else ("Darwin", "arm64")
+    assert _run_to_the_gate(script, *host, bare_env) == (0, f"gate ok: {host[0]}/{host[1]} ({policy})\n", "")
 
 
 # ── the class, not the instances ────────────────────────────────────────────
@@ -184,7 +295,6 @@ UNAME_ALLOWED: dict[str, str] = {
 # combined `-srm` a report uses). Whether it feeds a decision or a print is a
 # question for the allowlist below, not for the pattern.
 UNAME_RE = re.compile(r"\buname\b(?:\s+-[a-zA-Z]+)?")
-GATE_CALL_RE = re.compile(r"^\s*divoom_platform_gate\s+(core|macos)\b")
 
 
 def _tracked_shell_scripts() -> list[str]:
