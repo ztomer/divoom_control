@@ -388,4 +388,4 @@ impl SppTransport {
 
 #[cfg(test)]
 #[path = "spp_tests.rs"]
-mod tests;
+pub(crate) mod tests;

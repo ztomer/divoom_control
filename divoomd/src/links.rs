@@ -46,6 +46,8 @@ use serde_json::{json, Map, Value};
 use std::path::PathBuf;
 
 use crate::daemon::Daemon;
+use crate::panels::Panels;
+use crate::panels_admitted::Admitted;
 use crate::protocol::{make_request, ArgNames};
 use crate::store_file::{self, Held};
 
@@ -141,16 +143,13 @@ pub fn load_from(path: &std::path::Path) -> Held<State> {
     store_file::load(path, parse)
 }
 
-/// Drop the wall slots `reported` does not admit (a wall left with none is
+/// Drop the wall slots `admitted` does not let in (a wall left with none is
 /// no wall); the dropped slot ids.
-pub fn drop_unreported_slots(
-    state: &mut State,
-    reported: &crate::reported_panels::Reported,
-) -> Vec<String> {
+pub fn drop_unreported_slots(state: &mut State, admitted: &Admitted) -> Vec<String> {
     let Some(wall) = state.wall.as_mut() else {
         return Vec::new();
     };
-    let dropped = reported.retain_admitted(&mut wall.slots);
+    let dropped = admitted.retain(&mut wall.slots);
     if wall.slots.is_empty() {
         state.wall = None;
     }
@@ -238,15 +237,15 @@ impl Wanted {
 
     /// A daemon that keeps its list in `path`, reading what is already there.
     #[must_use]
-    pub fn at(location: Location) -> Self {
+    pub fn at(location: Location, panels: &Panels) -> Self {
         let mut state = load_from(&location.path).good().unwrap_or_default();
         if !location.named {
             // D.DV2: a wall slot no real device ever reported is dropped on
             // the way in and the list rewritten without it -- the owner's
             // list carried two test macs as slots, and every start replayed a
             // wall over them.
-            let reported = crate::reported_panels::Reported::load();
-            let dropped = drop_unreported_slots(&mut state, &reported);
+            let admitted = panels.admitted();
+            let dropped = drop_unreported_slots(&mut state, &admitted);
             if !dropped.is_empty() {
                 eprintln!(
                     "divoomd: links.json held wall slots no device ever reported; dropped: {}",
@@ -254,7 +253,7 @@ impl Wanted {
                 );
                 let without = store_file::change(&location.path, parse, |now| {
                     now.map(|mut now| {
-                        drop_unreported_slots(&mut now, &reported);
+                        drop_unreported_slots(&mut now, &admitted);
                         now
                     })
                 });
@@ -329,9 +328,14 @@ impl Wanted {
 
     /// Remember the wall's slots -- in the owner's default list, only the
     /// slots a real device has reported (D.DV2).
-    pub async fn remember_wall(&self, mut slots: Map<String, Value>, cell_size: i64) {
+    pub async fn remember_wall(
+        &self,
+        mut slots: Map<String, Value>,
+        cell_size: i64,
+        panels: &Panels,
+    ) {
         if self.path.is_some() && !self.named {
-            crate::reported_panels::Reported::load().retain_admitted(&mut slots);
+            panels.admitted().retain(&mut slots);
         }
         let wall = (!slots.is_empty()).then_some(WantedWall { slots, cell_size });
         self.change(Edit::Wall(wall)).await;
@@ -357,18 +361,6 @@ impl Wanted {
     /// The saved list, as it is right now.
     pub async fn snapshot(&self) -> State {
         self.inner.lock().await.state.clone()
-    }
-}
-
-impl Daemon {
-    /// Keep the linked panels in `location`, so they come back after a
-    /// restart (P2.7's remainder).
-    ///
-    /// Only the PROCESS asks for this. A `Daemon` built by a test keeps no
-    /// list, so a test that connects a panel cannot write the developer's
-    /// real one — and a test that disconnects everything cannot erase it.
-    pub fn persist_links(&mut self, location: Location) {
-        self.links = Wanted::at(location);
     }
 }
 

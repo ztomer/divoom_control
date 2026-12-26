@@ -24,7 +24,7 @@ fn keys(map: &Value) -> Vec<&str> {
 /// A daemon that starts in this home, and the panels its wall has.
 async fn start() -> (Daemon, usize) {
     let mut daemon = Daemon::new();
-    daemon.persist_links(divoomd::links::resolve_location().expect("a home"));
+    daemon.persist_at_home();
     let wall = daemon.links.snapshot().await.wall;
     (daemon, wall.map_or(0, |w| w.slots.len()))
 }
@@ -35,6 +35,7 @@ async fn a_damaged_scan_file_empties_neither_the_layout_nor_the_wall() {
     std::env::set_var("HOME", home.path());
     std::env::remove_var("DIVOOM_LINKS_PATH");
     std::env::remove_var("DIVOOM_TOPOLOGY_PATH");
+    std::env::remove_var("DIVOOM_PANELS_PATH");
     let conf = home.path().join(".config").join("divoom-control");
     std::fs::create_dir_all(&conf).expect("plant");
     let found = conf.join("discovered_devices.json");
@@ -92,6 +93,29 @@ async fn a_damaged_scan_file_empties_neither_the_layout_nor_the_wall() {
         .await;
     assert_eq!(reply, json!({"success": true, "dropped": [OTHER]}));
     assert_eq!(keys(&json_at(&layout)["devices"]), [REAL]);
+
+    let slots = wall["wall"]["slots"].as_object().expect("slots").clone();
+    daemon.links.remember_wall(slots, 16, &daemon.panels).await;
+    assert_eq!(keys(&json_at(&links)["wall"]["slots"]), [REAL]);
+    // The older record of the hot channel is carried over the same way.
+    let run = json!({"checked_at": 1_793_286_510, "manifest": 3, "downloaded": 3, "served": 3});
+    let old = conf.join("hot_update_state.json");
+    std::fs::write(&old, json!({REAL: run, OTHER: run}).to_string()).expect("plant");
+    divoomd::hot_verdict::migrate(&daemon);
+    let verdicts = json_at(&conf.join("hotchannel_state.json"));
+    assert_eq!(keys(&verdicts["panels"]), [REAL]);
+    assert!(!old.exists(), "it is read once");
+
+    // A backup restored while the daemon runs brings its panels and their
+    // places: none of them is taken for an invented one.
+    let list = json!([{"address": REAL}, {"address": OTHER}]);
+    std::fs::write(&found, list.to_string()).expect("restore");
+    std::fs::write(&layout, places.to_string()).expect("restore");
+    let top = daemon
+        .handle(make_request("get_topology", None, None))
+        .await;
+    assert_eq!(top["topology"], places);
+    assert_eq!(json_at(&layout), places);
 
     // The daemon's two other files are written whole in the same way.
     for run in 1..=2 {

@@ -22,8 +22,7 @@ const NEIGHBOUR: &str = "C0:FF:EE:00:00:09";
 
 fn start() -> Daemon {
     let mut daemon = Daemon::new();
-    daemon.persist_links(divoomd::links::resolve_location().expect("a home"));
-    daemon.persist_panels(divoomd::panels_store::resolve_location());
+    daemon.persist_at_home();
     daemon
 }
 

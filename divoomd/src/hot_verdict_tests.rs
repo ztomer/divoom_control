@@ -132,9 +132,10 @@ fn the_owners_two_records_become_one_verdict_per_panel() {
             .to_string(),
     )
     .unwrap();
-    let reported = crate::reported_panels::Reported::from_files(Some(&discovered), None);
+    let heard = crate::panels_import::Old::from_files(Some(&discovered), None);
+    let admitted = crate::panels_admitted::Admitted::by(&heard);
 
-    let carried = migrate_at(&state, &legacy, &reported).unwrap();
+    let carried = migrate_at(&state, &legacy, &admitted).unwrap();
     assert_eq!(carried, 3);
     let s = load(&state);
     let panels = s["panels"].as_object().unwrap();
@@ -154,7 +155,7 @@ fn the_owners_two_records_become_one_verdict_per_panel() {
     assert!(!legacy.exists(), "the old file is gone");
 
     // Once is once.
-    assert_eq!(migrate_at(&state, &legacy, &reported).unwrap(), 0);
+    assert_eq!(migrate_at(&state, &legacy, &admitted).unwrap(), 0);
 }
 
 #[test]

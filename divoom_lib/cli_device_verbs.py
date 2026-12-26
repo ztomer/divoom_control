@@ -138,7 +138,8 @@ async def cmd_capabilities(args: argparse.Namespace) -> int:
         )
     else:
         print(f"Device: {mac}")
-        print(f"  model:           {status.get('model') or 'unknown'} ({status.get('model_source') or 'no name'})")
+        model = status.get("model")
+        print(f"  model:           {f'{model} ({status.get("model_source")})' if model else 'unknown'}")
         width = status.get("width")
         print(f"  size:            {f'{width}x{width}' if width else 'unknown'}")
         if chassis:

@@ -27,7 +27,7 @@ impl MockTransport {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            device_name: Arc::new(Mutex::new(Some("MockDitoo".to_string()))),
+            device_name: Arc::new(Mutex::new(Some("Ditoo-light".to_string()))),
             sent_commands: Arc::new(Mutex::new(Vec::new())),
             simulated_responses: Arc::new(Mutex::new(HashMap::new())),
             fail_writes: Arc::new(AtomicBool::new(false)),

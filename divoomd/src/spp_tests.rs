@@ -40,15 +40,18 @@ async fn the_bridges_own_error_wins_over_its_exit_status() {
     );
 }
 
-#[tokio::test]
-async fn a_bridge_that_says_connected_is_a_link() {
+/// The link of a bridge that said it was connected and ended.
+pub(crate) async fn linked_as(name: &str) -> SppTransport {
     let mut bridge = tokio::process::Command::new("/bin/sh");
     bridge.args(["-c", r#"echo '{"type":"connected","mtu":1}'"#]);
-    let link = SppTransport::over(bridge, Some("Tivoo")).await;
-    assert_eq!(
-        link.expect("a link").device_name().as_deref(),
-        Some("Tivoo")
-    );
+    let link = SppTransport::over(bridge, Some(name)).await;
+    link.expect("a link")
+}
+
+#[tokio::test]
+async fn a_bridge_that_says_connected_is_a_link() {
+    let name = linked_as("Tivoo").await.device_name();
+    assert_eq!(name.as_deref(), Some("Tivoo"));
 }
 
 /// The clock of this test jumps to the next wait, so the limit costs no time.

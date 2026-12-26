@@ -97,7 +97,7 @@ pub const COMMAND_ARGS: &[(&str, &[Required])] = &[
     ),
     ("hot_update", &[]),
     ("hot_update_progress", &[]),
-    ("hot_manifest", &[]),
+    ("hot_manifest", &[&[("device_size", Int)]]),
     ("now_playing", &[]),
     ("players", &[]),
     ("weather", &[]),

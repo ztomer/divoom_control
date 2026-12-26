@@ -22,12 +22,16 @@ async fn ask(d: &Daemon, command: &str, args: Value) -> Value {
 }
 
 async fn linked() -> Arc<Daemon> {
+    linked_as("Ditoo-Pro").await
+}
+
+async fn linked_as(name: &str) -> Arc<Daemon> {
     let d = Arc::new(Daemon::new());
     d.initialize_self_weak(Arc::downgrade(&d));
     let reply = ask(
         &d,
         "connect",
-        json!({ "mock": true, "mac": MAC, "name": "Ditoo-Pro" }),
+        json!({ "mock": true, "mac": MAC, "name": name }),
     )
     .await;
     assert_eq!(reply["success"], json!(true), "{reply}");
@@ -101,6 +105,17 @@ async fn the_clock_channel_is_previewed_as_the_time() {
     let got = entry(&d).await;
     assert_clock(&got);
     assert_eq!(got["source"], json!("show_clock"));
+}
+
+/// DV.PANELREGISTRY: it was drawn at 16, whatever the panel was.
+#[tokio::test]
+async fn the_clock_of_a_panel_of_unknown_size_is_not_drawn() {
+    let d = linked_as("SomethingElse").await;
+    call(&d, "switch_channel", json!(["clock"])).await;
+    let got = entry(&d).await;
+    assert_eq!(got["channel"], json!("clock"), "{got}");
+    assert!(got["width"].is_null(), "{got}");
+    assert!(got["rendering"].is_null(), "{got}");
 }
 
 #[tokio::test]

@@ -120,12 +120,10 @@ fn parse_hot_manifest(data: &Value) -> Vec<HotFile> {
 /// and the preview only needs identities. Downloading ~30 files to render a
 /// grid of names would make opening a panel as expensive as a real sync.
 pub async fn cmd_hot_manifest(args: &Value) -> Value {
-    let size = args
-        .get("device_size")
-        .and_then(serde_json::Value::as_u64)
-        .unwrap_or(16)
-        .dword();
-    let device_type = device_type_for_size(size);
+    let Some(size) = args.get("device_size").and_then(Value::as_u64) else {
+        return crate::command_args::missing("hot_manifest", "'device_size'");
+    };
+    let device_type = device_type_for_size(size.dword());
     let client = match reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(15))
         .build()
@@ -292,10 +290,10 @@ async fn load_hot_files(
 
 pub(crate) async fn run_hot_update(
     daemon: Arc<Daemon>,
-    device_size: u32,
+    panel: u32,
     show_after: bool,
     progress: Arc<HotProgress>,
-    address_hint: Option<String>,
+    target: Arc<crate::device::Device>,
 ) -> Result<Value, String> {
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(HTTP_TIMEOUT_SECS))
@@ -306,23 +304,14 @@ pub(crate) async fn run_hot_update(
     // 1+2. Manifest + bodies, cached per device_type so N same-size devices
     // don't each re-hit the CDN (load_hot_files emits the "downloading" progress
     // on a miss; a hit returns instantly).
-    // The hot channel is pixel art served per panel class, so the class is
-    // the TARGET panel's own size whenever its model names one; the caller's
-    // `device_size` speaks only for a panel that names none. Two independent
-    // arguments (a size and an address) could otherwise send 64x64 art to a
-    // 16x16 panel (D14).
-    let device_size = match daemon.fleet.resolve_target(address_hint.as_deref()).await {
-        Ok(target) => target.panel_pixels().await.unwrap_or(device_size),
-        Err(_) => device_size,
-    };
     progress.set(&json!({"phase": "fetching_manifest"}));
-    let device_type = device_type_for_size(device_size);
+    let device_type = device_type_for_size(panel);
     let (files, ok_dl, from_cache) = load_hot_files(&client, device_type, &progress).await?;
     // daemon, show_after and the download count are consumed by the
     // ble-gated hot session; without a transport the function still fetches
     // and decodes, then reports that there is nothing to push.
     #[cfg(not(feature = "ble"))]
-    let _ = (&daemon, show_after, ok_dl, &address_hint);
+    let _ = (&daemon, show_after, ok_dl, &target);
     if from_cache {
         // Nothing was re-fetched — jump the download bar to full so the UI moves
         // straight to the upload phase instead of sitting at "fetching".
@@ -348,9 +337,6 @@ pub(crate) async fn run_hot_update(
         // `daemon.device` mutex serialized against nothing that mattered.
         // The live widget on this panel is retired first, or it would paint
         // over the hot channel the moment the permit is released.
-        // The GUI passes the panel it displays as `address` (R53, used only
-        // for the stamp until 2026-09-12); it is the target now.
-        let target = daemon.fleet.resolve_target(address_hint.as_deref()).await?;
         let link = target
             .link()
             .await

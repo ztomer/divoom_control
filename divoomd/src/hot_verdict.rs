@@ -217,7 +217,7 @@ pub fn record(daemon: &Daemon, address: &str, verdict: &Verdict) {
     if address.is_empty() {
         return;
     }
-    if crate::reported_panels::Reported::load().admits(address) {
+    if daemon.panels.admitted().admits(address) {
         match state_path() {
             Some(path) => {
                 if let Err(e) = record_at(&path, address, verdict) {
@@ -246,7 +246,7 @@ pub fn record(daemon: &Daemon, address: &str, verdict: &Verdict) {
 pub fn migrate_at(
     state: &Path,
     legacy: &Path,
-    reported: &crate::reported_panels::Reported,
+    admitted: &crate::panels_admitted::Admitted,
 ) -> Result<usize, String> {
     let old: Map<String, Value> = load(legacy);
     let has_devices = load(state).contains_key("devices");
@@ -302,7 +302,7 @@ pub fn migrate_at(
             return;
         };
         for (addr, v) in found {
-            if !reported.admits(&addr) {
+            if !admitted.admits(&addr) {
                 continue;
             }
             let newer = panels
@@ -323,12 +323,12 @@ pub fn migrate_at(
 }
 
 /// [`migrate_at`] on the owner's files, at daemon start.
-pub fn migrate() {
+pub fn migrate(daemon: &Daemon) {
     let (Some(state), Some(dir)) = (state_path(), crate::cloud::config_dir()) else {
         return;
     };
     let legacy = dir.join("hot_update_state.json");
-    match migrate_at(&state, &legacy, &crate::reported_panels::Reported::load()) {
+    match migrate_at(&state, &legacy, &daemon.panels.admitted()) {
         Ok(0) => {}
         Ok(n) => {
             println!(

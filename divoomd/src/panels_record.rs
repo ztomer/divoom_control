@@ -141,6 +141,11 @@ impl Panel {
         self.addresses.iter().any(|a| key(&a.text()) == text)
     }
 
+    /// Its addresses, as they are compared.
+    pub(crate) fn keys(&self) -> impl Iterator<Item = String> + '_ {
+        self.addresses.iter().map(|a| key(&a.text()))
+    }
+
     pub(crate) fn is_practice(&self) -> bool {
         self.addresses
             .iter()

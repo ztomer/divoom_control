@@ -220,7 +220,7 @@ async fn main() {
     // the interval (`monthly_best::should_run_now`).
     // U.5: the button's old stamp file and the schedule's `devices` list
     // become each panel's one hot-channel verdict, once.
-    divoomd::hot_verdict::migrate();
+    divoomd::hot_verdict::migrate(&daemon);
 
     if matches!(
         std::env::var("DIVOOM_MONTHLY_BEST").as_deref(),
@@ -301,10 +301,7 @@ async fn main() {
 ///     started the daemon gets the radio first.
 fn start_daemon() -> Arc<Daemon> {
     let mut daemon = Daemon::new();
-    if let Some(location) = divoomd::links::resolve_location() {
-        daemon.persist_links(location);
-    }
-    daemon.persist_panels(divoomd::panels_store::resolve_location());
+    daemon.persist_at_home();
     let daemon = Arc::new(daemon);
     daemon.initialize_self_weak(Arc::downgrade(&daemon));
     // The restore reaches for the radio, and the radio is what a daemon

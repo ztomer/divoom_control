@@ -4,9 +4,13 @@
 
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
+use std::path::Path;
 
+use crate::links::Location;
 use crate::panels::{is_mock, name_in};
+use crate::panels_admitted::Admitted;
 use crate::panels_record::{key, Address, Record};
+use crate::store_file::{self, Held};
 
 /// The address the page's practice scan (`DIVOOM_MOCK_BLE`) writes into the
 /// list of found panels.
@@ -36,6 +40,17 @@ pub struct Old {
     pub(crate) panels: Vec<(&'static str, Vec<Row>)>,
     /// The scans' finds, by address.
     pub(crate) found: BTreeMap<String, Sighting>,
+    /// A file could not be read, or was damaged once: a panel that is not
+    /// here may still have been heard.
+    pub(crate) has_gaps: bool,
+}
+
+/// The app's record of what its scans found: a list of objects.
+pub(crate) fn parse_found(bytes: &[u8]) -> Result<Vec<Value>, String> {
+    match store_file::json(bytes)? {
+        Value::Array(rows) if rows.iter().all(Value::is_object) => Ok(rows),
+        _ => Err("not a list of found panels".to_string()),
+    }
 }
 
 impl Old {
@@ -43,34 +58,60 @@ impl Old {
     /// from where this daemon has them.
     #[must_use]
     pub fn load() -> Self {
-        let links = crate::links::resolve_location()
-            .and_then(|l| Some((crate::links::load_from(&l.path).good()?, l.named)))
-            .map_or_else(Vec::new, |(state, named)| {
-                let all = state.links.into_iter();
-                let rows = all.map(|l| Row {
-                    mock: is_mock(&l.args),
-                    name: name_in(&l.args),
-                    address: l.id,
-                });
-                rows.filter(|row| named || !row.mock).collect()
+        let mut old = Self::heard();
+        old.panels
+            .push(("topology.json:panels", old.placed(&crate::wall::layout())));
+        old
+    }
+
+    /// What of it only a real panel's answer writes: the links and the finds.
+    #[must_use]
+    pub fn heard() -> Self {
+        let found = crate::cloud::config_dir().map(|d| d.join("discovered_devices.json"));
+        let links = crate::links::resolve_location();
+        Self::from_files(found.as_deref(), links.as_ref())
+    }
+
+    pub(crate) fn from_files(found: Option<&Path>, links: Option<&Location>) -> Self {
+        let mut old = Self::default();
+        if let Some(path) = found {
+            let list = store_file::load(path, parse_found);
+            old.has_gaps |= matches!(list, Held::Blocked(_)) || store_file::was_damaged(path);
+            let rows = list.good().unwrap_or_default();
+            old.found = rows.iter().filter_map(found_row).collect();
+        }
+        let mut linked = Vec::new();
+        if let Some(Location { path, named }) = links {
+            let list = crate::links::load_from(path);
+            old.has_gaps |= matches!(list, Held::Blocked(_)) || store_file::was_damaged(path);
+            let all = list.good().unwrap_or_default().links.into_iter();
+            let rows = all.map(|l| Row {
+                mock: is_mock(&l.args),
+                name: name_in(&l.args),
+                address: l.id,
             });
-        let layout = crate::wall::load_topology();
-        let placed = layout["devices"].as_object().into_iter().flatten();
-        let placed = placed.map(|(address, _)| Row {
+            linked.extend(rows.filter(|row| *named || !row.mock));
+        }
+        old.panels.push(("links.json:panels", linked));
+        old
+    }
+
+    /// The panels `layout` places. It may hold an address nobody ever heard
+    /// (`panels_admitted`), and what is in the record is let in everywhere:
+    /// so none is taken while that cannot be told.
+    pub(crate) fn placed(&self, layout: &Value) -> Vec<Row> {
+        if self.has_gaps {
+            return Vec::new();
+        }
+        let admitted = Admitted::by(self);
+        let places = layout["devices"].as_object().into_iter().flatten();
+        let places = places.filter(|(address, _)| admitted.admits(address));
+        let rows = places.map(|(address, _)| Row {
             address: address.clone(),
             mock: false,
             name: None,
         });
-        Self {
-            panels: vec![
-                ("links.json:panels", links),
-                ("topology.json:panels", placed.collect()),
-            ],
-            found: crate::reported_panels::found()
-                .iter()
-                .filter_map(found_row)
-                .collect(),
-        }
+        rows.collect()
     }
 }
 

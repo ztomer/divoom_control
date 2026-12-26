@@ -16,10 +16,11 @@ use std::path::{Path, PathBuf};
 
 fn daemon_with_list(path: &Path) -> Daemon {
     let mut daemon = Daemon::new();
-    daemon.persist_links(links::Location {
+    let list = links::Location {
         path: path.to_path_buf(),
         named: true,
-    });
+    };
+    daemon.persist(None, Some(list));
     daemon
 }
 

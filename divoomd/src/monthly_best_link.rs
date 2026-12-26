@@ -50,7 +50,7 @@ impl Lease {
 ///
 /// # Errors
 ///
-/// When the panel cannot be reached, or does not say how big it is.
+/// When the panel cannot be reached, or nobody knows how big it is.
 pub async fn connect(daemon: &Daemon, target: &str) -> Result<(Lease, u32), String> {
     let mut held = daemon.fleet.connected(target).await.is_some();
     let wanted = daemon.links.remembers(target).await;
@@ -92,17 +92,11 @@ pub async fn connect(daemon: &Daemon, target: &str) -> Result<(Lease, u32), Stri
         id: target.to_string(),
         opened: !held && !wanted,
     };
-    let pixels = match daemon.fleet.get(target).await {
-        Some(dev) => dev.panel_pixels().await,
-        None => None,
-    };
-    if let Some(p) = pixels {
-        Ok((lease, p))
+    if let Some(pixels) = daemon.panel_size(target).await {
+        Ok((lease, pixels))
     } else {
         release(daemon, lease).await;
-        Err(format!(
-            "the panel {target} does not say how big it is, so no pixel art can be matched to it"
-        ))
+        Err(crate::panel_model::which_model(target))
     }
 }
 

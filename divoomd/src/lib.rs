@@ -127,7 +127,10 @@ pub mod panel_features;
 pub mod panel_id;
 pub mod panel_model;
 pub mod panel_screens;
+#[cfg(test)]
+mod panel_size_tests;
 pub mod panels;
+pub mod panels_admitted;
 pub mod panels_import;
 pub mod panels_record;
 pub mod panels_store;
@@ -147,7 +150,6 @@ mod render_widget_tests;
 mod reply_code_sweep_tests;
 #[cfg(test)]
 mod reply_shape_scan_tests;
-pub mod reported_panels;
 pub mod response;
 pub mod screen_channel;
 #[cfg(test)]

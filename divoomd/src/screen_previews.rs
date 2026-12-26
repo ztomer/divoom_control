@@ -178,14 +178,11 @@ fn channel_fields(
     let channel = screen
         .filter(|s| connected && s.shown == Shown::DeviceRendered)
         .and_then(|s| s.channel);
-    let size = |k: &str| {
-        panel[k]
-            .as_i64()
-            .and_then(|v| i32::try_from(v).ok())
-            .unwrap_or(16)
-    };
-    let rendering =
-        channel.and_then(|c| crate::screen_channel::rendering(c, size("width"), size("height")));
+    let size = |k: &str| panel[k].as_i64().and_then(|v| i32::try_from(v).ok());
+    // Of a panel whose size is not known there is no drawing.
+    let rendering = channel
+        .zip(size("width").zip(size("height")))
+        .and_then(|(c, (width, height))| crate::screen_channel::rendering(c, width, height));
     e.insert("channel".into(), json!(channel));
     e.insert(
         "channel_name".into(),

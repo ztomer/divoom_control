@@ -66,7 +66,7 @@ async fn every_listed_panel_carries_its_model_and_resolution() {
             json!(256),
             "name",
         ),
-        ("PX", "SomethingElse", Value::Null, json!(16), "default"),
+        ("PX", "SomethingElse", Value::Null, Value::Null, "unknown"),
     ];
     for (mac, name, ..) in &panels {
         connect(&d, mac, name).await;

@@ -289,3 +289,17 @@ async def test_cmd_capabilities_prints_the_daemons_description(monkeypatch, caps
     assert "ditoo" in out, out
     assert "radio" in out and "False" in out, out
     assert "weather" in out, out
+
+
+async def test_cmd_capabilities_says_unknown_of_a_model_nobody_knows(monkeypatch, capsys) -> None:
+    """DV.PANELREGISTRY: it named a source, "default", for a size that was a guess."""
+    unknown = {"success": True, "model": None, "model_source": "unknown", "width": None, "height": None}
+    _use_client(monkeypatch, _FakeClient(status=unknown, per_mac={"PX": unknown}))
+
+    async def fake_resolve(args):
+        return "PX"
+
+    monkeypatch.setattr(cli_device_verbs, "resolve_target_mac", fake_resolve)
+    assert await cli_device_verbs.cmd_capabilities(_parse("capabilities")) == 0
+    lines = [line.split() for line in capsys.readouterr().out.splitlines()]
+    assert ["model:", "unknown"] in lines and ["size:", "unknown"] in lines, lines

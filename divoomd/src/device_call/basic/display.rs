@@ -33,16 +33,16 @@ pub(super) async fn handle(method: &str, ctx: CallCtx<'_>) -> Value {
                 Ok(s) => s,
                 Err(why) => return err_code(BadRequest, &format!("display.show_image: {why}")),
             };
-            // The panel's own size; `size` only for one that names none (LAN).
-            let named = crate::panel_model::from_name(dev.device_name().as_deref()).pixels;
+            // The panel's own size; `size` only for one of no known model.
+            let own = ctx.daemon.facts_of(ctx.id, Some(dev)).what.pixels;
             let asked = kw
                 .and_then(|v| v.get("size"))
                 .and_then(serde_json::Value::as_u64)
                 .map(WireNarrow::dword);
-            let Some(size) = named.or(asked) else {
+            let Some(size) = own.or(asked) else {
                 return err_code(
                     BadRequest,
-                    "display.show_image: the panel does not say how big it is; pass size",
+                    "display.show_image: this panel's model is not known, so neither is its size; pass size",
                 );
             };
             let default_time_ms = raw_args

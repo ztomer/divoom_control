@@ -171,10 +171,10 @@ pub async fn cmd_custom_art_push(daemon: Arc<Daemon>, args: &Value) -> Value {
             "custom_art_push requires BLE/SPP transport",
         );
     }
-    let Some(panel) = device.panel_pixels().await else {
+    let Some(panel) = daemon.panel_size(&device.id).await else {
         return err_code(
             ErrorCode::Unsupported,
-            "custom_art_push: the panel does not say how big it is, so no pixel art can be matched to it",
+            &crate::panel_model::which_model("custom_art_push"),
         );
     };
     crate::screen_previews::mark_device_rendered(&device, "custom_art_push");
@@ -299,17 +299,14 @@ fn push_page(
 /// panel it ran on, with `by` saying which path asked (`button` -- the
 /// default -- or `sync_now`). A panel that is not linked is a verdict too: the
 /// run was asked for and could not happen, and that replaces whatever the
-/// panel's line said before.
+/// panel's line said before. So is one whose size nobody knows: the hot
+/// channel is pixel art served per panel class, and the class is the panel's
+/// own (D14), so a size in the request is not read.
 pub async fn cmd_hot_update(
     daemon: Arc<Daemon>,
     args: &Value,
     progress: Arc<HotProgress>,
 ) -> Value {
-    let device_size = args
-        .get("device_size")
-        .and_then(serde_json::Value::as_u64)
-        .unwrap_or(16)
-        .dword();
     let show_after = args
         .get("show")
         .and_then(serde_json::Value::as_bool)
@@ -352,6 +349,16 @@ pub async fn cmd_hot_update(
         crate::hot_verdict::record(&daemon, &address, &verdict);
         return err_code(ErrorCode::DeviceDisconnected, &why);
     }
+    let Some(panel) = daemon.panel_size(&address).await else {
+        let why = crate::panel_model::which_model("hot_update");
+        let verdict = crate::hot_verdict::Verdict::from_hot_update(
+            by,
+            crate::civil_time::unix_seconds(),
+            &Err(why.clone()),
+        );
+        crate::hot_verdict::record(&daemon, &address, &verdict);
+        return err_code(ErrorCode::Unsupported, &why);
+    };
 
     if !progress.try_begin(&address) {
         return err_code(ErrorCode::Busy, "hot update already in progress");
@@ -363,10 +370,10 @@ pub async fn cmd_hot_update(
     tokio::spawn(async move {
         let result = crate::art_hot::run_hot_update(
             daemon_arc.clone(),
-            device_size,
+            panel,
             show_after,
             progress_arc.clone(),
-            Some(address.clone()),
+            target,
         )
         .await;
         // The verdict is recorded BEFORE the terminal phase is published, so a

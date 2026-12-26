@@ -11,6 +11,8 @@ use std::time::Duration;
 pub struct CallCtx<'a> {
     pub daemon: &'a Daemon,
     pub dev: &'a DeviceTransport,
+    /// The panel `dev` links, as the fleet knows it.
+    pub id: &'a str,
     pub args: &'a [i64],
     pub raw_args: &'a [Value],
     pub kwargs: Option<&'a serde_json::Map<String, Value>>,
@@ -164,6 +166,7 @@ async fn handle_lan_fallback(
 pub async fn handle_device_call(
     daemon: &Daemon,
     dev: &DeviceTransport,
+    id: &str,
     req: &Request,
     timeout: Duration,
     shown: &crate::device::screen::Sink,
@@ -207,6 +210,7 @@ pub async fn handle_device_call(
     let ctx = CallCtx {
         daemon,
         dev,
+        id,
         args: &args,
         raw_args: &raw_args,
         kwargs,

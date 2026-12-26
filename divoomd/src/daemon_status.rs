@@ -100,6 +100,17 @@ impl Daemon {
         let live = transport.and_then(DeviceTransport::device_name);
         self.panels.facts(id, live.as_deref())
     }
+
+    /// The square edge in pixels of the panel `id`, linked or not; `None` when
+    /// nobody knows its model. Pixel art is matched against THIS, never
+    /// against a size a caller passed (D14).
+    pub async fn panel_size(&self, id: &str) -> Option<u32> {
+        let transport = match self.fleet.get(id).await {
+            Some(panel) => panel.transport().await,
+            None => None,
+        };
+        self.facts_of(id, transport.as_deref()).what.pixels
+    }
 }
 
 pub fn merge(into: &mut Value, fields: &Value) {

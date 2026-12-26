@@ -3,6 +3,11 @@
 
 use super::*;
 
+/// What the page's list of found panels lets in.
+fn heard_in(found: &Path) -> Admitted {
+    Admitted::by(&crate::panels_import::Old::from_files(Some(found), None))
+}
+
 #[test]
 fn a_saved_layout_is_read_back() {
     let dir = tempfile::tempdir().expect("temp dir");
@@ -42,14 +47,14 @@ fn an_unreported_placement_leaves_the_file() {
     let invented = "11:22:33:44:55:01";
     let discovered = dir.path().join("discovered_devices.json");
     std::fs::write(&discovered, json!([{"address": real}]).to_string()).unwrap();
-    let reported = Reported::from_files(Some(&discovered), None);
+    let admitted = heard_in(&discovered);
     let both = json!({"devices": {real: {"x": 1}, invented: {"x": 2}}});
 
-    let dropped = save_topology_at(&path, &both, Some(&reported));
+    let dropped = save_topology_at(&path, &both, Some(&admitted));
     assert_eq!(dropped, Ok(vec![invented.to_string()]));
 
     save_topology_at(&path, &both, None).expect("saved whole");
-    let pruned = load_topology_at(&path, Some(&reported));
+    let pruned = load_topology_at(&path, Some(&admitted));
     assert_eq!(pruned["devices"], json!({real: {"x": 1}}));
     assert_eq!(load_topology_at(&path, None), pruned);
 }
@@ -68,7 +73,7 @@ fn the_invented_fleet_is_dropped_from_the_owners_layout() {
         .to_string(),
     )
     .unwrap();
-    let reported = crate::reported_panels::Reported::from_files(Some(&discovered), None);
+    let admitted = heard_in(&discovered);
     let mut top = json!({"rooms": ["Desk", "Shelf"], "wall_linked": true, "devices": {
         "11:22:33:44:55:01": {"room": "Desk", "x": 50, "y": 100},
         "11:22:33:44:55:02": {"room": "Desk", "x": 91, "y": 101},
@@ -77,7 +82,7 @@ fn the_invented_fleet_is_dropped_from_the_owners_layout() {
         "a9fccb71-3d3d-4de3-c381-0de382cdc4aa": {"room": "Shelf", "x": 681, "y": 39},
         "f90d2cc9-420e-65f9-9e06-f9554470fced": {"room": "Ethan", "x": 448, "y": 110}
     }});
-    let dropped = retain_reported(&mut top, Some(&reported));
+    let dropped = retain_admitted(&mut top, Some(&admitted));
     assert_eq!(dropped.len(), 4, "{dropped:?}");
     assert!(dropped.iter().all(|d| d.starts_with("11:22:33:44:55:")));
     let devs = top["devices"].as_object().unwrap();

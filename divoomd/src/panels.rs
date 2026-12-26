@@ -22,12 +22,13 @@
 //! writes it only to a file the operator NAMED: the rule of `links.rs`.
 
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, PoisonError, RwLock};
 
 use crate::daemon::Daemon;
-use crate::links::Location;
+use crate::links::{Location, Wanted};
 use crate::panel_model;
+use crate::panels_admitted::Admitted;
 use crate::panels_import::Old;
 use crate::panels_record::{key, Address, By, Id, Record};
 use crate::panels_store::Store;
@@ -68,6 +69,10 @@ pub struct Panels {
     /// The names of what a scan or a link heard, by address: also of a panel
     /// that is not the owner's, and of one that could not be written down.
     heard: Mutex<HashMap<String, String>>,
+    /// The addresses a real panel answered to while this daemon ran.
+    answered: Mutex<HashSet<String>>,
+    /// Reads what the older files heard, for a daemon that has such files.
+    older: Option<fn() -> Old>,
     /// `None` = this daemon keeps its record in memory. Held for a whole
     /// change, so there is one at a time.
     store: Mutex<Option<Store>>,
@@ -82,6 +87,8 @@ impl Panels {
         let panels = Self {
             record: RwLock::new(record),
             heard: Mutex::new(old.names()),
+            answered: Mutex::default(),
+            older: None,
             store: Mutex::new(Some(store)),
         };
         let now = now();
@@ -134,6 +141,23 @@ impl Panels {
         self.heard.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn answered(&self) -> std::sync::MutexGuard<'_, HashSet<String>> {
+        self.answered.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The addresses that may key what the owner has stored. It reads files:
+    /// ask before a store's lock is taken.
+    #[must_use]
+    pub fn admitted(&self) -> Admitted {
+        let old = self.older.map_or_else(Old::default, |read| read());
+        let mut all = Admitted::by(&old).and_known(&self.snapshot());
+        all.addresses.extend(self.answered().iter().cloned());
+        let store = self.store.lock().unwrap_or_else(PoisonError::into_inner);
+        all.has_gaps |= store.as_ref().is_some_and(Store::has_gaps);
+        drop(store);
+        all
+    }
+
     /// A link to `text` succeeded, by the connect request `args`; `name` is
     /// what the panel calls itself.
     pub fn linked(&self, text: &str, args: &Value, name: Option<String>) {
@@ -142,6 +166,9 @@ impl Panels {
             self.heard().insert(key(text), name);
         }
         let name = self.heard().get(&key(text)).cloned().unwrap_or_default();
+        if !is_mock(args) {
+            self.answered().insert(key(text));
+        }
         let Some(address) = Address::of_link(text, is_mock(args)) else {
             return;
         };
@@ -156,6 +183,8 @@ impl Panels {
 
     /// A scan found these: objects with an `address` and a `name`.
     pub fn scanned(&self, found: &[Value]) {
+        let all = found.iter().filter_map(|d| d["address"].as_str());
+        self.answered().extend(all.map(key));
         let rows: Vec<(&str, &str)> = found
             .iter()
             .filter_map(|d| Some((d["address"].as_str()?, d["name"].as_str()?)))
@@ -214,11 +243,25 @@ fn now() -> String {
 }
 
 impl Daemon {
-    /// Keep the panels in `location`; without one, in memory. Only the PROCESS
-    /// asks for this, as for `persist_links`: a `Daemon` a test builds writes
-    /// no file.
-    pub fn persist_panels(&mut self, location: Option<Location>) {
-        self.panels = location.map_or_else(Panels::default, |l| Panels::at(l, &Old::load()));
+    /// Keep the panels and the links where this home, or the operator, has
+    /// them. Only the PROCESS asks for this: a `Daemon` a test builds writes
+    /// no file, so no test can write the owner's or erase it.
+    pub fn persist_at_home(&mut self) {
+        self.persist(
+            crate::panels_store::resolve_location(),
+            crate::links::resolve_location(),
+        );
+    }
+
+    /// Keep the panels in one file and what is linked in another; without a
+    /// place, in memory. Both at once, because the record says which of the
+    /// wall's slots are panels.
+    pub fn persist(&mut self, panels: Option<Location>, links: Option<Location>) {
+        if let Some(location) = panels {
+            self.panels = Panels::at(location, &Old::load());
+            self.panels.older = Some(Old::heard);
+        }
+        self.links = links.map_or_else(Wanted::none, |l| Wanted::at(l, &self.panels));
     }
 }
 

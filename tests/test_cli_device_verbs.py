@@ -172,11 +172,14 @@ def test_the_weather_verb_reaches_the_native_verb(live_daemon) -> None:
 
 
 def test_the_radio_verb_reaches_the_native_verb(live_daemon) -> None:
-    # The panel the fixture links has no NAME, so the daemon cannot say
-    # whether it has a radio -- and unknown is not "no radio": the verb goes
-    # through. The refusal is the DAEMON's, and it needs a panel the daemon
-    # can name (the test below).
-    proc = _run("set-radio", "911", "--socket", live_daemon)
+    # A name of no model: the daemon cannot say whether this panel has a radio
+    # -- and unknown is not "no radio": the verb goes through. The refusal is
+    # the DAEMON's, and it needs a panel of a model it knows (the test below).
+    from divoom_client.daemon_client import DaemonClient
+
+    conn = DaemonClient(live_daemon).send_command("connect", {"mock": True, "mac": "PX", "name": "SomethingElse"})
+    assert conn.get("success") is True, conn
+    proc = _run("set-radio", "911", "--mac", "PX", "--socket", live_daemon)
     assert proc.returncode == 0, f"stderr:\n{proc.stderr}"
     assert "91.1 MHz" in proc.stdout, proc.stdout
 

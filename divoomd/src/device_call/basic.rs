@@ -275,15 +275,9 @@ async fn show_hot_channel(ctx: CallCtx<'_>) -> Value {
 }
 
 async fn update(ctx: CallCtx<'_>) -> Value {
-    let kw = ctx.kwargs;
-
-    let device_size = kw
-        .and_then(|v| v.get("device_size"))
-        .and_then(serde_json::Value::as_i64)
-        .unwrap_or(16);
     let req = crate::protocol::Request {
         command: "hot_update".to_string(),
-        args: json!({"device_size": device_size}),
+        args: json!({"address": ctx.id}),
         token: None,
     };
     Box::pin(ctx.daemon.dispatch(req)).await
@@ -335,7 +329,7 @@ async fn set_radio_frequency(ctx: CallCtx<'_>) -> Value {
     // daemon is the one place that answer is kept -- so the daemon is the one
     // place that refuses. A panel the daemon cannot NAME is not refused:
     // unknown is not "no radio".
-    let model = crate::panel_model::from_name(dev.device_name().as_deref()).model;
+    let model = ctx.daemon.facts_of(ctx.id, Some(dev)).what.model;
     if let Some(model) = model {
         let features = crate::panel_features::of(model).unwrap_or(Value::Null);
         if features.get("radio") == Some(&Value::Bool(false)) {

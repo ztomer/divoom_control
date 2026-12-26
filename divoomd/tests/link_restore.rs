@@ -30,10 +30,11 @@ use serde_json::json;
 /// these tests run in parallel.
 fn daemon_with_own_list(dir: &std::path::Path) -> Daemon {
     let mut daemon = Daemon::new();
-    daemon.persist_links(links::Location {
+    let list = links::Location {
         path: dir.join("links.json"),
         named: true,
-    });
+    };
+    daemon.persist(None, Some(list));
     daemon
 }
 

@@ -38,16 +38,8 @@ fn one_twenty_eight_and_two_fifty_six_pixel_panels() {
 }
 
 #[test]
-fn an_unmatched_name_says_its_size_is_a_default_and_no_name_says_unknown() {
-    assert_eq!(
-        from_name(Some("MockDitoo")),
-        Panel {
-            model: None,
-            pixels: Some(16),
-            source: "default"
-        }
-    );
-    for none in [None, Some("")] {
+fn a_name_of_no_model_and_no_name_are_both_unknown() {
+    for none in [None, Some(""), Some("MockDitoo")] {
         assert_eq!(
             from_name(none),
             Panel {

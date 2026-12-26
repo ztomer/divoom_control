@@ -3,8 +3,9 @@
 
 use super::{DivoomWall, WallConfig};
 use crate::daemon::{Daemon, DeviceTransport};
+use crate::panels::Panels;
+use crate::panels_admitted::Admitted;
 use crate::protocol::{err_code, err_with, ErrorCode, Request};
-use crate::reported_panels::Reported;
 use crate::store_file;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -53,16 +54,16 @@ fn default_layout() -> Value {
 /// layout is a test's, and its doubles belong there.
 ///
 /// Read before the layout's lock is taken: it reads stores of its own.
-fn admitted_in(named: bool) -> Option<Reported> {
-    (!named).then(Reported::load)
+fn admitted_in(named: bool, panels: &Panels) -> Option<Admitted> {
+    (!named).then(|| panels.admitted())
 }
 
-/// Drop every placement `reported` does not admit; the dropped ids, for the
+/// Drop every placement `admitted` does not let in; the dropped ids, for the
 /// caller to say.
-fn retain_reported(top: &mut Value, reported: Option<&Reported>) -> Vec<String> {
+fn retain_admitted(top: &mut Value, admitted: Option<&Admitted>) -> Vec<String> {
     let devices = top.get_mut("devices").and_then(Value::as_object_mut);
-    match (devices, reported) {
-        (Some(devices), Some(reported)) => reported.retain_admitted(devices),
+    match (devices, admitted) {
+        (Some(devices), Some(admitted)) => admitted.retain(devices),
         _ => Vec::new(),
     }
 }
@@ -71,19 +72,25 @@ fn retain_reported(top: &mut Value, reported: Option<&Reported>) -> Vec<String> 
 /// device ever reported is dropped on the way in, and the file is rewritten
 /// without it -- the migration that took the invented fleet out of the
 /// owner's `topology.json` is this read.
-pub fn load_topology() -> Value {
+fn load_topology(panels: &Panels) -> Value {
     topology_location().map_or_else(default_layout, |(path, named)| {
-        load_topology_at(&path, admitted_in(named).as_ref())
+        load_topology_at(&path, admitted_in(named, panels).as_ref())
     })
+}
+
+/// The saved layout as it is on the disk: for the panel record, which is made
+/// from it before it can say what is a panel.
+pub(crate) fn layout() -> Value {
+    topology_location().map_or_else(default_layout, |(path, _)| load_topology_at(&path, None))
 }
 
 /// `load_topology` from the location given: the seam its tests use, so no
 /// test has to set the process-wide `DIVOOM_TOPOLOGY_PATH` another reads.
-fn load_topology_at(path: &Path, reported: Option<&Reported>) -> Value {
+fn load_topology_at(path: &Path, admitted: Option<&Admitted>) -> Value {
     let mut top = store_file::load(path, parse_layout)
         .good()
         .unwrap_or_else(default_layout);
-    let dropped = retain_reported(&mut top, reported);
+    let dropped = retain_admitted(&mut top, admitted);
     if !dropped.is_empty() {
         eprintln!(
             "divoomd: topology.json placed panels no device ever reported; dropped: {}",
@@ -91,7 +98,7 @@ fn load_topology_at(path: &Path, reported: Option<&Reported>) -> Value {
         );
         let without = store_file::change(path, parse_layout, |now| {
             now.map(|mut now| {
-                retain_reported(&mut now, reported);
+                retain_admitted(&mut now, admitted);
                 now
             })
         });
@@ -107,12 +114,12 @@ fn load_topology_at(path: &Path, reported: Option<&Reported>) -> Value {
 fn save_topology_at(
     path: &Path,
     new: &Value,
-    reported: Option<&Reported>,
+    admitted: Option<&Admitted>,
 ) -> Result<Vec<String>, String> {
     let mut dropped = Vec::new();
     store_file::change(path, parse_layout, |now| {
         let mut merged = merge_topology(now.unwrap_or_else(default_layout), new);
-        dropped = retain_reported(&mut merged, reported);
+        dropped = retain_admitted(&mut merged, admitted);
         Some(merged)
     })?;
     Ok(dropped)
@@ -123,7 +130,7 @@ pub async fn cmd_get_topology(daemon: &Daemon, _req: &Request) -> Value {
     let wall_active = wall_guard.is_some();
     drop(wall_guard);
     let slots = daemon.wall_slots.lock().await.clone();
-    let top = load_topology();
+    let top = load_topology(&daemon.panels);
     // The single linked panel, or null: there is no "current" any more.
     let cur_dev = daemon
         .fleet
@@ -258,7 +265,7 @@ fn merge_topology(mut current: Value, new: &Value) -> Value {
     current
 }
 
-pub async fn cmd_set_topology(_daemon: &Daemon, req: &Request) -> Value {
+pub async fn cmd_set_topology(daemon: &Daemon, req: &Request) -> Value {
     let top = req
         .args
         .get("topology")
@@ -270,7 +277,9 @@ pub async fn cmd_set_topology(_daemon: &Daemon, req: &Request) -> Value {
     };
     let saved = topology_location()
         .ok_or("cannot find config directory".to_string())
-        .and_then(|(path, named)| save_topology_at(&path, &top, admitted_in(named).as_ref()));
+        .and_then(|(path, named)| {
+            save_topology_at(&path, &top, admitted_in(named, &daemon.panels).as_ref())
+        });
     // A placement for a panel no real device reported is not stored (D.DV2):
     // the reply names it, so the writer learns it was refused.
     match saved {
@@ -399,7 +408,7 @@ pub async fn cmd_wall_configure(daemon: &Daemon, req: &Request) -> Value {
             // bring it back after the daemon restarts (P2.7's remainder).
             daemon
                 .links
-                .remember_wall(slots, i64::from(cell_size))
+                .remember_wall(slots, i64::from(cell_size), &daemon.panels)
                 .await;
             let mut reply = json!({"success": true, "wall": true});
             if !degraded.is_empty() {

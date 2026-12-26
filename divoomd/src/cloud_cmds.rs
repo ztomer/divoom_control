@@ -79,11 +79,10 @@ pub(crate) async fn gallery_size(
                 Ok(d) => d,
                 Err(e) => return Err(e.reply()),
             };
-            let Some(px) = device.panel_pixels().await else {
+            let Some(px) = daemon.panel_size(&device.id).await else {
                 return Err(err_code(
                     ErrorCode::Unsupported,
-                    "fetch_gallery: the panel does not say how big it is, so no art can be \
-                     matched to it",
+                    &crate::panel_model::which_model("fetch_gallery"),
                 ));
             };
             let Some(bit) = crate::art_source::size_bit(px) else {

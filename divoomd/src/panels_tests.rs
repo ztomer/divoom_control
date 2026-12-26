@@ -78,6 +78,7 @@ fn the_older_files_are_taken_over_once() {
             ("topology.json:panels", Vec::new()),
         ],
         found: BTreeMap::from([(B.to_lowercase(), sighting("2025-02-01T00:00:00Z"))]),
+        has_gaps: false,
     };
     let panels = open(&path, false, &old);
     let first = on_disk(&path);
@@ -151,7 +152,7 @@ fn a_practice_panel_is_written_to_a_named_file_only() {
         // Linked again as another model, it is that one.
         let other = json!({"mock": true, "name": "SomethingElse"});
         panels.linked("MOCK_1", &other, None);
-        assert_eq!(panels.facts("MOCK_1", None).what.source, "default");
+        assert_eq!(panels.facts("MOCK_1", None).what.source, "unknown");
     }
 }
 

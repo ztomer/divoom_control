@@ -1,5 +1,5 @@
 {
-  "about": "What each store may hold: [text of the file, whether it is whole]. The app (tests/test_store_file.py) and the daemon (the tests of links.rs, wall/cmds.rs and reported_panels.rs) run the same cases: a file one of them writes and the other calls damaged would be put aside at every start.",
+  "about": "What each store may hold: [text of the file, whether it is whole]. The app (tests/test_store_file.py) and the daemon (the tests of links.rs, wall/cmds.rs and panels_import.rs) run the same cases: a file one of them writes and the other calls damaged would be put aside at every start.",
   "links.json": [
     ["{}", true],
     ["{\"links\": [], \"wall\": null}", true],

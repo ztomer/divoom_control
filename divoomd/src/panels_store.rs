@@ -70,6 +70,8 @@ pub struct Store {
     lock: Option<File>,
     /// Why the last change was refused, or the next one will be.
     refused: Option<String>,
+    /// The file is there and its panels are not known.
+    is_unread: bool,
 }
 
 impl Store {
@@ -81,6 +83,7 @@ impl Store {
             location,
             lock: None,
             refused: None,
+            is_unread: false,
         };
         let path = store.location.path.clone();
         store.refused = store.hold().err();
@@ -88,10 +91,12 @@ impl Store {
             Held::Good(Stored::Known(record)) => record,
             Held::Good(Stored::Newer(version)) => {
                 store.refused = Some(is_newer(&path, version));
+                store.is_unread = true;
                 Record::default()
             }
             Held::Blocked(why) => {
                 store.refused = Some(why);
+                store.is_unread = true;
                 Record::default()
             }
             Held::PutAside(_) => store.use_previous(),
@@ -195,6 +200,12 @@ impl Store {
             to_write
         })?;
         outcome
+    }
+
+    /// Whether a panel that is not in the record may have been in the file.
+    #[must_use]
+    pub fn has_gaps(&self) -> bool {
+        self.is_unread || store_file::was_damaged(&self.location.path)
     }
 
     /// For `get_status`: see [`crate::panels::Panels::status`].

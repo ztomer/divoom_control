@@ -183,10 +183,9 @@ pub struct Panel {
     pub model: Option<&'static str>,
     /// Square panel edge in pixels; `None` when there is nothing to go on.
     pub pixels: Option<u32>,
-    /// `"name"` (matched an advertised name), `"default"` (a name that
-    /// matched nothing: the APK's 16x16 starting point, not a fact about this
-    /// panel), `"unknown"` (no name at all, e.g. a LAN panel), or `"owner"`
-    /// (the owner said which model it is).
+    /// `"name"` (matched an advertised name), `"unknown"` (no name, e.g. a
+    /// LAN panel, or one that matched nothing), or `"owner"` (the owner said
+    /// which model it is).
     pub source: &'static str,
 }
 
@@ -202,28 +201,31 @@ pub fn pixels_of(model: &str) -> u32 {
 /// Resolve a panel from its advertised name, if it has one.
 #[must_use]
 pub fn from_name(name: Option<&str>) -> Panel {
-    let Some(name) = name.filter(|n| !n.is_empty()) else {
-        return Panel {
+    let known = name.and_then(|name| {
+        let mut all = NAME_PREFIXES.iter();
+        all.find(|(prefix, _)| name.starts_with(prefix))
+    });
+    known.map_or(
+        Panel {
             model: None,
             pixels: None,
             source: "unknown",
-        };
-    };
-    NAME_PREFIXES
-        .iter()
-        .find(|(prefix, _)| name.starts_with(prefix))
-        .map_or(
-            Panel {
-                model: None,
-                pixels: Some(DEFAULT_PIXELS),
-                source: "default",
-            },
-            |(_, model)| Panel {
-                model: Some(model),
-                pixels: Some(pixels_of(model)),
-                source: "name",
-            },
-        )
+        },
+        |(_, model)| Panel {
+            model: Some(model),
+            pixels: Some(pixels_of(model)),
+            source: "name",
+        },
+    )
+}
+
+/// The refusal of pixel art for a panel whose size is not known.
+#[must_use]
+pub fn which_model(command: &str) -> String {
+    format!(
+        "{command}: this panel's model is not known, so neither is its size, and no pixel art \
+         can be matched to it. Which model is it?"
+    )
 }
 
 /// The panel of a model known by its app name, and who said so; `None` for a

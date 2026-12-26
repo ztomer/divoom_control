@@ -241,7 +241,7 @@ impl Daemon {
 
         if let Ok(reply) = tokio::time::timeout(
             timeout,
-            crate::device_call::handle_device_call(self, &dev, req, timeout, &shown),
+            crate::device_call::handle_device_call(self, &dev, &target_id, req, timeout, &shown),
         )
         .await
         {
