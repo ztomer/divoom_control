@@ -130,12 +130,46 @@ def test_gate_staged_does_not_reach_layer_three(tmp_path):
     assert (r.returncode, r.stdout) == (0, "structural --staged\n"), r.stdout + r.stderr
 
 
+# Names somebody could guess for a variable that skips the gate.
+BYPASS_NAMES = ("DIVOOM_GATE_SKIP", "DIVOOM_SKIP_GATE", "SKIP_GATE", "NO_GATE")
+
+
+def _dry_run(**env: str) -> tuple[list[str], str]:
+    """The steps a push would run under ENV, in order, and all the gate said."""
+    r = _run(REPO_GATES, "--dry-run", **env)
+    said = f"set: {', '.join(env) or 'nothing'}\n{r.stdout}{r.stderr}"
+    assert r.returncode == 0, said
+    steps = [line for line in r.stdout.splitlines() if line.startswith("· [")]
+    announced = re.search(r"(\d+) steps?\b", r.stdout)
+    assert announced, f"could not read the step count:\n{said}"
+    assert len(steps) == int(announced[1]), f"{announced[0]} announced, {len(steps)} listed:\n{said}"
+    return steps, said
+
+
 @requires_goh
-def test_default_run_includes_the_python_suite():
-    """The baseline the fast-mode test is a delta against."""
-    r = _run(REPO_GATES, "--dry-run")
-    assert r.returncode == 0, r.stdout + r.stderr
-    assert "./scripts/py_ci.sh" in r.stdout, r.stdout
+def test_the_default_run_is_whole_and_no_env_var_can_skip_it():
+    """There is no silent full-bypass variable, and there should not be.
+
+    `git push --no-verify` is the bypass, and its virtue is that the person
+    typing it knows they bypassed. This pins the absence of a quieter one:
+    guessable names must not turn the gate into a no-op.
+
+    The names are set together, in one run: a dry-run costs more than a hundred
+    processes, and this file made seven of them (DV.SPAWNREPOGATES). Two bypasses could undo
+    each other in a count, so the list itself is compared, step by step. The
+    plain run is the baseline of this test and of the fast one below, and stands
+    here rather than in a fixture, which every xdist worker would run again.
+    """
+    plain, said = _dry_run()
+    assert any("./scripts/py_ci.sh" in step for step in plain), said
+
+    bypassed, said = _dry_run(**dict.fromkeys(BYPASS_NAMES, "1"))
+    assert bypassed == plain, (
+        f"one of {', '.join(BYPASS_NAMES)} (all set to 1) changed the step list; a silent "
+        f"full-bypass variable is exactly the hole R71 P0 closed.\n"
+        f"missing: {[step for step in plain if step not in bypassed]}\n"
+        f"added: {[step for step in bypassed if step not in plain]}\n{said}"
+    )
 
 
 @requires_goh
@@ -152,23 +186,3 @@ def test_fast_mode_announces_and_actually_skips():
     assert "SKIPPING" in combined, f"fast mode did not announce itself:\n{combined}"
     # `./`: the step itself; the retired library's step names the script in its scope.
     assert "./scripts/py_ci.sh" not in r.stdout, "fast mode announced a skip it did not perform:\n" + r.stdout
-
-
-@requires_goh
-def test_no_env_var_can_skip_the_gate_entirely():
-    """There is no silent full-bypass variable, and there should not be.
-
-    `git push --no-verify` is the bypass, and its virtue is that the person
-    typing it knows they bypassed. This pins the absence of a quieter one:
-    guessable names must not turn the gate into a no-op.
-    """
-    baseline = _run(REPO_GATES, "--dry-run").stdout
-    steps = re.search(r"(\d+) steps?\b", baseline)
-    assert steps, f"could not read the step count:\n{baseline}"
-
-    for name in ("DIVOOM_GATE_SKIP", "DIVOOM_SKIP_GATE", "SKIP_GATE", "NO_GATE"):
-        r = _run(REPO_GATES, "--dry-run", **{name: "1"})
-        assert steps.group(0) in r.stdout, (
-            f"{name}=1 changed the step list; a silent full-bypass variable is "
-            f"exactly the hole R71 P0 closed.\n{r.stdout}"
-        )
