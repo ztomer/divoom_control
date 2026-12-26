@@ -52,6 +52,11 @@ pub(crate) async fn cmd_panel_set(daemon: &Daemon, args: &Value) -> Value {
     };
     let address = args["address"].as_str().unwrap_or_default();
     if daemon.panels.snapshot().at(address).is_none() {
+        // A link makes a panel known, unless the record could not be changed.
+        if let Some(why) = daemon.panels.status()["refused"].as_str() {
+            let why = format!("panel_set: the panel at '{address}' could not be kept: {why}");
+            return err_code(ErrorCode::Internal, &why);
+        }
         return err_code(
             ErrorCode::UnknownDevice,
             &format!("panel_set: no panel is known at '{address}'"),

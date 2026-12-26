@@ -175,6 +175,21 @@ async fn what_cannot_be_kept_is_refused_with_its_reason_and_the_file_stays() {
     );
 }
 
+/// A second daemon on one home links panels and may not write them down. That
+/// is why the panel is not known, and the owner is told so.
+#[tokio::test]
+async fn a_panel_that_could_not_be_kept_says_who_keeps_the_record() {
+    let dir = tempfile::tempdir().expect("dir");
+    let file = dir.path().join("panels.json");
+    let _first = started(&file, "SomethingElse").await;
+    std::fs::remove_file(&file).expect("the first one's panel");
+    let second = started(&file, "SomethingElse").await;
+    let reply = say(&second, json!("Pixoo")).await;
+    assert_eq!(reply["code"], json!("internal"), "{reply}");
+    let why = reply["error"].as_str().unwrap_or_default();
+    assert!(why.contains("another Divoom background service"), "{why}");
+}
+
 #[tokio::test]
 async fn every_model_listed_can_be_chosen_and_told_from_the_others() {
     let d = Daemon::new();
