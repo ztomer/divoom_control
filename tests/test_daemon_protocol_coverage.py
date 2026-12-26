@@ -166,6 +166,12 @@ def test_activity_and_hot_update_progress_wrapper_methods_delegate():
             "set_device_activity", {"mac": "AA:BB", "kind": "music", "name": "Song", "preview": "data:x"}
         )
 
+        c.panel_models()
+        sc.assert_called_with("panel_models")
+
+        c.panel_set("AA:BB", model=None)
+        sc.assert_called_with("panel_set", {"address": "AA:BB", "model": None})
+
         c.get_device_activity()
         sc.assert_called_with("get_device_activity", {})
 

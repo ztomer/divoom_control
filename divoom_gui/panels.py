@@ -88,6 +88,24 @@ class PanelsMixin:
         panels = [{k: d.get(k) for k in PANEL_FIELDS} for d in (st.get("devices") or [])]
         return json.dumps({"ok": True, "panels": panels})
 
+    def get_panel_models(self) -> str:
+        """The models the owner can say a panel is, as the daemon lists them."""
+        client = self._client()
+        if client is None:
+            return json.dumps({"ok": False, "error": "the background service is not running", "models": []})
+        reply = client.panel_models() or {}
+        return json.dumps(
+            {"ok": bool(reply.get("success")), "error": reply.get("error"), "models": reply.get("models") or []}
+        )
+
+    def set_panel_model(self, mac: str, model: str | None) -> str:
+        """The owner's answer to "Which model is it?"; no ``model`` takes it back."""
+        client = self._client()
+        if client is None:
+            return json.dumps({"ok": False, "error": "the background service is not running"})
+        reply = client.panel_set(mac, model=model or None) or {}
+        return json.dumps({"ok": bool(reply.get("success")), "error": reply.get("error")})
+
     def get_panel_levels(self, mac: str) -> str:
         """`{ok, mac, brightness, volume}` as the panel reports them now.
 

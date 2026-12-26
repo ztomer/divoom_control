@@ -160,3 +160,24 @@ def test_a_lan_panel_takes_brightness_over_lan():
     assert ("lan.set_brightness", B, [40]) in client.calls
     assert api.set_brightness(A, 41)["success"] is True
     assert ("device.set_brightness", A, [41]) in client.calls
+
+
+def test_the_owners_answer_goes_to_the_daemon_and_its_reason_comes_back():
+    """DV.PANELREGISTRY: "Which model is it?"."""
+    client = _FakeClient()
+    said = []
+    client.panel_models = lambda: {"success": True, "models": [{"model": "Pixoo", "name": "Pixoo"}]}
+    client.panel_set = lambda mac, *, model: said.append((mac, model)) or {"success": True}
+    api = _Api(client)
+    assert json.loads(api.get_panel_models())["models"] == [{"model": "Pixoo", "name": "Pixoo"}]
+    assert json.loads(api.set_panel_model(A, "Pixoo")) == {"ok": True, "error": None}
+    assert json.loads(api.set_panel_model(A, ""))["ok"] is True
+    assert said == [(A, "Pixoo"), (A, None)]
+    client.panel_set = lambda mac, *, model: {"success": False, "error": "the disk is full"}
+    assert json.loads(api.set_panel_model(A, "Pixoo")) == {"ok": False, "error": "the disk is full"}
+
+
+def test_without_a_daemon_no_model_is_listed_or_set():
+    api = _Api(None)
+    for reply in (api.get_panel_models(), api.set_panel_model(A, "Pixoo")):
+        assert json.loads(reply)["ok"] is False and "not running" in json.loads(reply)["error"]

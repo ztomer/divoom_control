@@ -59,6 +59,7 @@ ALL_SUBCOMMANDS = [
     "identify",
     "set-volume",
     "set-brightness",
+    "set-model",
     "set-radio",
     "set-alarm",
     "push-image",

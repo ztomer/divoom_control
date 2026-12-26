@@ -401,6 +401,21 @@ body.theme-light {
     color: var(--text-muted);
 }
 
+/* "Which model is it?" (panel_model.js): in the deck, and over the art that
+   waits for the answer. A step to take, so it has no alarm colour. */
+.sidebar-device-deck:has(#deck-panel-model:not([hidden])) { gap: 7px; }
+.panel-model label { display: flex; flex-direction: column; gap: 2px; }
+.panel-model .deck-select { text-overflow: ellipsis; }
+.panel-model-ask { font-size: 11px; line-height: 1.35; color: var(--text-main); }
+.panel-model-art {
+    margin-bottom: 8px; padding: 10px 12px;
+    background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 4px;
+}
+.panel-model-art[hidden] { display: none; }
+.panel-model-art label { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; }
+.panel-model-art .panel-model-ask { font-size: 12px; }
+.panel-model-art .deck-select { width: 220px; flex: none; }
+
 .deck-slider-row {
     display: flex;
     flex-direction: column;

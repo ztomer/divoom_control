@@ -15,6 +15,8 @@
     display: flex;
     flex-direction: column;
     padding: 20px 12px;
+    /* The deck's last rows stay in reach when they do not all fit. */
+    overflow-y: auto;
     z-index: 10;
 }
 

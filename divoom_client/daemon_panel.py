@@ -18,6 +18,15 @@ class PanelDataMixin:
     def set_topology(self, topology: dict) -> dict:
         return self.send_command("set_topology", {"topology": topology})
 
+    def panel_models(self) -> dict:
+        """The models an owner can say a panel is: ``models``, each ``{model, name, width, height}``."""
+        return self.send_command("panel_models")
+
+    def panel_set(self, address: str, *, model: str | None) -> dict:
+        """Say which ``model`` (a ``model`` of :meth:`panel_models`) the panel at ``address`` is;
+        ``None`` takes the answer back, and the panel's name decides again."""
+        return self.send_command("panel_set", {"address": address, "model": model})
+
     def probe_lan(self) -> dict:
         return self.send_command("probe_lan")
 

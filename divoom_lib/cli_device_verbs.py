@@ -142,6 +142,8 @@ async def cmd_capabilities(args: argparse.Namespace) -> int:
         print(f"  model:           {f'{model} ({status.get("model_source")})' if model else 'unknown'}")
         width = status.get("width")
         print(f"  size:            {f'{width}x{width}' if width else 'unknown'}")
+        if status.get("model_source") == "unknown":
+            print("  Which model is it? `divoom-control set-model` lists them, `set-model NAME` says it.")
         if chassis:
             print(f"  chassis:         {chassis.get('family')} ({chassis.get('w_mm')}x{chassis.get('h_mm')} mm)")
         if features:
@@ -173,6 +175,49 @@ async def cmd_set_brightness(args: argparse.Namespace) -> int:
     if not (0 <= args.value <= 100):
         cli_commands._err("brightness must be 0..100", 2)
     _delegate_device_verb("set-brightness", [str(args.value)], await resolve_target_mac(args), args)
+
+
+def _model_called(name: str, models: list[dict]) -> dict:
+    """The one of the daemon's ``models`` that ``name`` names: as listed, or by its app name."""
+    for same in (str, str.lower):
+        found = [m for m in models if same(name) in (same(m["name"]), same(m["model"]))]
+        if len(found) == 1:
+            return found[0]
+    cli_commands._err(f"no model is called {name!r}; `divoom-control set-model` lists them", 2)
+
+
+async def cmd_set_model(args: argparse.Namespace) -> int:
+    """Say which model a panel is, for one whose name does not tell it (DV.PANELREGISTRY).
+
+    Pixel art is matched to a panel's size, and its size follows from its model. Without a
+    NAME it lists the models, as the daemon names them; `--forget` takes the answer back."""
+    if args.name and args.forget:
+        cli_commands._err("give a NAME or --forget, not both", 2)
+    client = cli_commands._daemon_client(args)
+    model = None
+    if not args.forget:
+        reply = client.panel_models() or {}
+        if not reply.get("success"):
+            cli_commands._err(f"the models could not be listed: {reply.get('error') or reply}", 1)
+        if not args.name:
+            if args.json:
+                cli_commands._print(reply["models"], as_json=True)
+            else:
+                for m in reply["models"]:
+                    print(f"{m['name']}  {m['width']}x{m['height']}")
+            return 0
+        model = _model_called(args.name, reply["models"])["model"]
+    mac = await resolve_target_mac(args)
+    said = client.panel_set(mac, model=model) or {}
+    if not said.get("success"):
+        cli_commands._err(f"set-model failed: {said.get('error') or said}", 1)
+    if args.json:
+        cli_commands._print(said, as_json=True)
+    elif said.get("model"):
+        print(f"{mac}: {said['model']} ({said['model_source']}), {said['width']}x{said['height']}")
+    else:
+        print(f"{mac}: model unknown")
+    return 0
 
 
 async def cmd_set_radio(args: argparse.Namespace) -> int:

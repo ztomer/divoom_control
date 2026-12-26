@@ -7,6 +7,7 @@ Usage:
     divoom-control capabilities [--mac AA:BB:CC:DD:EE:FF]
     divoom-control set-volume N  [--mac ...]
     divoom-control set-brightness N [--mac ...]
+    divoom-control set-model [NAME|--forget] [--mac ...]   (which model a panel is; no NAME lists them)
     divoom-control set-radio FREQ  [--mac ...]   (e.g. 875 = 87.5 MHz)
     divoom-control set-alarm HH:MM [--mac ...]
     divoom-control push-image PATH  [--mac ...]
@@ -102,6 +103,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_bri = sub.add_parser("set-brightness", parents=[shared], help="Set brightness (0-100).")
     p_bri.add_argument("value", type=int)
+
+    p_model = sub.add_parser(
+        "set-model", parents=[shared], help="Say which model a panel is; without NAME, list the models."
+    )
+    p_model.add_argument("name", nargs="?", metavar="NAME", help='As the list names it, e.g. "Pixoo64".')
+    p_model.add_argument("--forget", action="store_true", help="Take the answer back: its name decides again.")
 
     p_fm = sub.add_parser("set-radio", parents=[shared], help="Set FM frequency (MHz × 10, e.g. 875 = 87.5).")
     p_fm.add_argument("freq_x10", type=int)
@@ -225,6 +232,7 @@ from divoom_lib.cli_device_verbs import (
     cmd_push_image,
     cmd_set_alarm,
     cmd_set_brightness,
+    cmd_set_model,
     cmd_set_radio,
     cmd_set_temperature,
     cmd_set_volume,
@@ -242,6 +250,7 @@ COMMANDS: dict[str, Callable[[argparse.Namespace], Awaitable[int]]] = {
     "capabilities": cmd_capabilities,
     "set-volume": cmd_set_volume,
     "set-brightness": cmd_set_brightness,
+    "set-model": cmd_set_model,
     "set-radio": cmd_set_radio,
     "set-alarm": cmd_set_alarm,
     "set-temperature": cmd_set_temperature,

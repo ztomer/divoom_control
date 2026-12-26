@@ -65,7 +65,24 @@ document.addEventListener("DOMContentLoaded", () => {
             { style: "color:#ef4444; padding:20px; font-weight:600; text-align:center;" }));
     }
 
+    // No art is listed for a panel of unknown model. That is a step to take
+    // (the question stands above), not a fault; the art comes with the answer.
+    const isAsking = () => !!galleryContainer?.querySelector(".gallery-asks-model");
+    function askForModel() {
+        if (!window.PanelModel.isUnknown(window._activeDeviceMac())) return false;
+        window.DivoomState.loadedArtworks = [];
+        window.DivoomState.selectedArtworkIndex = null;
+        galleryContainer?.replaceChildren(window.uiEl("div", "empty-list gallery-asks-model",
+            "The art drawn for this panel's size is listed here once its model is chosen."));
+        return true;
+    }
+    window.addEventListener("panel-model", (e) => {
+        if (!galleryContainer?.offsetParent) return;
+        if (isAsking() !== (e.detail.source === "unknown")) loadGallery();
+    });
+
     function loadGallery() {
+        if (askForModel()) return;
         const classify = pickedStyle();
         const fileSort = readGallerySort();
         if (galleryContainer) galleryContainer.innerHTML = `<div class="empty-list">Fetching public community gallery...</div>`;
@@ -392,6 +409,7 @@ document.addEventListener("DOMContentLoaded", () => {
             const currentClassify = pickedStyle();
             const currentTargetSize = readTargetSize();
             if (currentClassify !== classify || currentTargetSize !== targetSize) return;
+            if (askForModel()) return;
 
             if (isExpired) {
                 window.showToast("Credentials expired. Reconnect in Settings -> Divoom.", "error");

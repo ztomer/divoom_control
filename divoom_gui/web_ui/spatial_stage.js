@@ -382,7 +382,9 @@
         const nameEl = document.getElementById('deck-device-name'), tagEl = document.getElementById('deck-device-tag');
         const roomSelect = document.getElementById('deck-room-select');
         const deck = document.getElementById('sidebar-device-deck');
-        if (window._activeDeviceMac?.() === 'MatrixWall') { updateWallInspector(deck, nameEl, tagEl); return; }
+        const isWall = window._activeDeviceMac?.() === 'MatrixWall';
+        window.PanelModel?.show(isWall ? null : dev);
+        if (isWall) { updateWallInspector(deck, nameEl, tagEl); return; }
         // No panel: the deck says so and shows no levels, room or power.
         deck?.querySelectorAll('.deck-slider-row, .deck-room-row, #deck-device-power').forEach(el => { el.hidden = !dev; });
         if (!dev) { const n = document.getElementById('deck-wall-note'); if (n) n.hidden = true; }

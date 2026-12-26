@@ -203,6 +203,21 @@ def test_the_daemon_refuses_to_tune_a_panel_with_no_radio(live_daemon) -> None:
     assert "unsupported" in proc.stderr, proc.stderr
 
 
+def test_a_panel_of_unknown_model_is_given_one(live_daemon) -> None:
+    """DV.PANELREGISTRY: `capabilities` names the way out, and taking it gives the panel a size."""
+    from divoom_client.daemon_client import DaemonClient
+
+    panel = ("--mac", "PX", "--socket", live_daemon)
+    linked = DaemonClient(live_daemon).send_command("connect", {"mock": True, "mac": "PX", "name": "Kitchen"})
+    assert linked.get("success") is True, linked
+    asked = _run("capabilities", *panel)
+    assert "set-model NAME" in asked.stdout, asked
+    said = _run("set-model", "Pixoo64", *panel)
+    assert said.stdout.strip() == "PX: Pixoo64Wifi (owner), 64x64", said
+    told = _run("capabilities", *panel).stdout
+    assert "Pixoo64Wifi (owner)" in told and "64x64" in told and "set-model" not in told, told
+
+
 def test_the_alarm_verb_reaches_the_native_verb(live_daemon) -> None:
     proc = _run("set-alarm", "07:30", "--socket", live_daemon)
     assert proc.returncode == 0, f"stderr:\n{proc.stderr}"

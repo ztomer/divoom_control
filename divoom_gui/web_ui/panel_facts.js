@@ -42,6 +42,8 @@
             const dev = p && record(p.mac);
             if (!dev) return;
             dev.model = p.model || null;
+            // "name", "owner" or "unknown" (panel_model.js asks about the last).
+            dev.modelSource = p.model_source || null;
             dev.width = Number.isInteger(p.width) ? p.width : null;
             dev.height = Number.isInteger(p.height) ? p.height : null;
             dev.features = p.features || null;
@@ -63,6 +65,7 @@
             const r = parse(raw);
             if (ticket !== factsRequest || !r || !r.ok) return;
             window.applyPanelFacts(r.panels);
+            window.PanelModel?.refresh();
             // The channel cards follow the panel's abilities (P3.4), and the
             // abilities arrive with the facts -- so the cards are told again
             // when they do, not only when a panel connects.

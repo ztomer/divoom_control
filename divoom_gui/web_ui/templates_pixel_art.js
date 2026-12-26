@@ -49,6 +49,9 @@ window.DivoomTemplates.pixelArt = `                <div class="tabs-section" sty
                 </div>
                 </div>
 
+                <!-- No art can be matched to a panel of unknown model (panel_model.js) -->
+                <div class="panel-model panel-model-art" id="art-panel-model" hidden></div>
+
                 <!-- CUSTOM ART sub-tab -->
                 <div class="pixel-subtab-content active" id="pixel-custom-art">
                     <div class="custom-art-layout">

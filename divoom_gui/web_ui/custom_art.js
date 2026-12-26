@@ -253,7 +253,7 @@
 
     btn.addEventListener("click", () => {
       const mac = window.ChannelSettings.mac(true);
-      if (!mac) return;
+      if (!mac || window.PanelModel.ask(mac)) return;
 
       const slots = {};
       assignments[currentPage].forEach((a, i) => {
