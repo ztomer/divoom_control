@@ -24,7 +24,7 @@ SEAM: the scripts read DIVOOM_BUILD_OS / DIVOOM_BUILD_ARCH instead of calling
 DIVOOM_BUILD_GATE_ONLY stops the caller immediately after the gate, so the ACCEPT
 direction does not have to do the slow work.
 
-THIRTEEN SHELLS, NOT 120 (DV.SPAWNPLATFORMROWS). One bash per entry point and host
+ONE SHELL FOR THE TABLE, NOT 120 (DV.SPAWNPLATFORMROWS). One bash per entry point and host
 asked the same library the same question over and over. The library's decision
 returns now (`divoom_platform_verdict`), so one bash answers for every entry point
 on every host, each with the policy and the reason its own call names. Two real
@@ -65,6 +65,7 @@ ENTRY_POINTS: tuple[tuple[str, str], ...] = (
     ("scripts/build_nowplaying_helper.sh", "macos"),
     ("scripts/make_app_bundle.sh", "macos"),
     ("scripts/make_dev_daemon_app.sh", "macos"),
+    ("widget/build.sh", "macos"),
 )
 
 ALL_SCRIPTS = [script for script, _ in ENTRY_POINTS]
@@ -75,7 +76,7 @@ GATE_DEADLINE_S = 30
 
 GATE_CALL_RE = re.compile(r"^\s*divoom_platform_gate\s+(core|macos)\b")
 
-MAX_STARTS = 13  # the whole table once, and two real runs for each entry point
+MAX_STARTS = 1 + 2 * len(ENTRY_POINTS)  # the whole table once, and two real runs for each entry point
 _starts: list[str] = []
 
 
@@ -202,7 +203,7 @@ ANSWER_RE = re.compile(r"^@row (\S+) (\S+) (\S+)\n(.*?)^@status (\d+)\n", re.M |
 
 
 def test_every_entry_point_answers_for_every_host(bare_env: dict[str, str]) -> None:
-    """Six entry points on twenty hosts, each row judged and named by itself."""
+    """Every entry point on twenty hosts, each row judged and named by itself."""
     calls = {script: _gate_call(script) for script in ALL_SCRIPTS}
     assert {script: policy for script, (policy, _) in calls.items()} == dict(ENTRY_POINTS)
     rows = [(script, os_name, arch) for script in ALL_SCRIPTS for os_name, arch in HOSTS]
