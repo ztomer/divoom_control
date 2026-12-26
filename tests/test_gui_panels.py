@@ -172,6 +172,8 @@ def test_the_owners_answer_goes_to_the_daemon_and_its_reason_comes_back():
     assert json.loads(api.get_panel_models())["models"] == [{"model": "Pixoo", "name": "Pixoo"}]
     assert json.loads(api.set_panel_model(A, "Pixoo")) == {"ok": True, "error": None}
     assert json.loads(api.set_panel_model(A, ""))["ok"] is True
+    for no_panel in ("", "MatrixWall"):
+        assert json.loads(api.set_panel_model(no_panel, "Pixoo")) == {"ok": False, "error": "name one panel"}
     assert said == [(A, "Pixoo"), (A, None)]
     client.panel_set = lambda mac, *, model: {"success": False, "error": "the disk is full"}
     assert json.loads(api.set_panel_model(A, "Pixoo")) == {"ok": False, "error": "the disk is full"}

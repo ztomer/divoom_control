@@ -55,6 +55,7 @@ ARGS = {
     "symbol": "AAPL",
     "text": "hi",
     "name": "Desk",
+    "model": "Pixoo",
     "title": "hi",
     "color": "#ffffff",
     "index": 0,

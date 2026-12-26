@@ -473,3 +473,6 @@
     background-repeat: no-repeat;
     display: block;
 }
+
+/* The gallery waits for the panel's model (gallery.js): one line across the grid. */
+.gallery-asks-model { grid-column: 1 / -1; padding: 20px; text-align: center; font-size: 12px; color: var(--text-muted); }

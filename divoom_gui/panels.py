@@ -100,6 +100,8 @@ class PanelsMixin:
 
     def set_panel_model(self, mac: str, model: str | None) -> str:
         """The owner's answer to "Which model is it?"; no ``model`` takes it back."""
+        if not mac or mac == WALL:
+            return json.dumps({"ok": False, "error": "name one panel"})
         client = self._client()
         if client is None:
             return json.dumps({"ok": False, "error": "the background service is not running"})
