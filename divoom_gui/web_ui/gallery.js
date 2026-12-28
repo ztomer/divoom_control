@@ -81,7 +81,9 @@ document.addEventListener("DOMContentLoaded", () => {
         if (isAsking() !== (e.detail.source === "unknown")) loadGallery();
     });
 
+    let galleryLoads = 0;
     function loadGallery() {
+        const load = ++galleryLoads;
         if (askForModel()) return;
         const classify = pickedStyle();
         const fileSort = readGallerySort();
@@ -92,6 +94,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (window.pywebview && window.pywebview.api) {
             window.pywebview.api.fetch_gallery(classify, targetSize, fileSort, window._activeDeviceMac() || null)
                 .then(artworksJson => {
+                    if (load !== galleryLoads) return;  // another style or panel was picked since
                     const artworks = JSON.parse(artworksJson);
                     if (artworks.error) {
                         window.showToast(artworks.error, "error");
@@ -126,12 +129,19 @@ document.addEventListener("DOMContentLoaded", () => {
     window.persistGalleryStyle = function(classify) {
         if (window.pywebview?.api?.set_gallery_style) {
             const mac = activeDeviceAddr();
-            inTurn(() => window.pywebview.api.set_gallery_style(mac, styleOf(classify)));
+            inTurn(() => window.pywebview.api.set_gallery_style(mac, styleOf(classify))).catch(() => false).then(ok => {
+                if (ok === false) {
+                    window.showToast("The style was not saved. Try again.", "error");
+                    showPanelStyle();
+                }
+                window.updateSyncTargetList();
+            });
         }
     };
     window.loadPreferredGalleryStyle = function() {
         if (window.pywebview?.api?.get_gallery_style) {
-            return window.pywebview.api.get_gallery_style(activeDeviceAddr()).then(style => {
+            const mac = activeDeviceAddr();
+            return inTurn(() => window.pywebview.api.get_gallery_style(mac)).then(style => {
                 if (style !== null && style !== undefined) {
                     const tabs = document.getElementById("gallery-classify-tabs");
                     if (tabs) {
@@ -145,6 +155,32 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         return Promise.resolve(18);
     };
+    // The style and the art shown are the selected panel's: a pick is stored for that panel.
+    function showPanelStyle() {
+        return window.loadPreferredGalleryStyle().then(() => { if (galleryContainer?.offsetParent) loadGallery(); });
+    }
+    window.addEventListener("divoom:selection-changed", showPanelStyle);
+
+    // From a panel's row in the Routines card to where its style is chosen.
+    function changeStyleOf(address, name) {
+        if (!window.isKnownTarget(address)) {
+            window.showToast(`${name} is not in the list of panels. Scan under Settings first.`, "error");
+            return;
+        }
+        // Selected, not connected: a style needs no link. A saved Wi-Fi panel may not be on the bench.
+        window.SpatialStage.select(address,
+            window.DivoomState.discoveredDevices.find(d => d.address === address) || { address, name });
+        document.querySelector('.nav-btn[data-tab="pixel-art"]').click();
+        document.querySelector('.tab-btn[data-pixel-tab="pixel-gallery"]').click();
+        const styles = document.getElementById("gallery-classify-tabs");
+        showPanelStyle().then(() => (styles.querySelector(".cat-btn.active") || styles.querySelector(".cat-btn")).focus());
+    }
+    // The gallery's own name for a style. A panel with none chosen gets the one named here all the same.
+    function styleText(c) {
+        const name = document.querySelector(`#gallery-classify-tabs .cat-btn[data-style="${styleOf(c.gallery_style)}"]`)
+            ?.textContent || `Style ${c.gallery_style}`;
+        return [name, !c.style_chosen && "none chosen", !syncTargetState.get(c.address) && "Off"].filter(Boolean).join(" · ");
+    }
 
     function readGallerySort() {
         const tabs = document.getElementById("gallery-sort-tabs");
@@ -275,7 +311,6 @@ document.addEventListener("DOMContentLoaded", () => {
         candidates.forEach(c => {
             const row = document.createElement("div");
             row.className = "sync-device-row";
-            row.style.cssText = "display:flex; flex-wrap:nowrap; align-items:center; gap:8px; padding:9px 0;";
 
             const color = window.deviceColor(c.address);
             const accent = document.createElement("span");
@@ -308,13 +343,20 @@ document.addEventListener("DOMContentLoaded", () => {
             syncTargetState.set(c.address, !!c.selected);
             cb.addEventListener("change", () => {
                 syncTargetState.set(c.address, cb.checked);
+                style.textContent = styleText(c);
                 persistSyncTargets(c.name);
             });
             const slider = document.createElement("span");
             slider.className = "slider-round";
             toggle.append(cb, slider);
 
-            row.append(accent, name, status, toggle);
+            const style = window.uiEl("span", "sync-row-style", styleText(c));
+            const change = window.uiEl("button", "glow-btn compact secondary", "Change",
+                { type: "button", "aria-label": `Change the style of ${c.name}` });
+            change.addEventListener("click", () => changeStyleOf(c.address, c.name));
+
+            row.append(window.uiEl("div", "sync-row-line", [accent, name, status, toggle]),
+                window.uiEl("div", "sync-row-line", [style, change]));
             el.appendChild(row);
         });
         // Each row's status is the panel's hot-channel verdict (U.5).

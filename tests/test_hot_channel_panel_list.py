@@ -170,3 +170,20 @@ def test_the_file_is_the_one_the_daemon_is_tested_on(config):
 def test_a_style_that_is_no_number_changes_nothing(config):
     assert _Host().set_gallery_style(BLE, "oops") is False
     assert not config.exists()
+
+
+def cards(host):
+    return {c["address"]: (c["gallery_style"], c["style_chosen"]) for c in json.loads(host.get_sync_candidates())}
+
+
+def test_the_card_tells_a_chosen_style_from_none(config):
+    """With none chosen a push sends the gallery's own default; ticking the panel is no choice of a style."""
+    host = _Host()
+    assert save(host, [BLE, LAN, OTHER]) is True
+    assert host.set_gallery_style(LAN, 18) is True
+    assert cards(host) == {BLE: (18, False), LAN: (18, True), OTHER: (18, False)}
+    # The style picked with no panel selected is what a panel without its own gets, ticked before or after.
+    assert host.set_gallery_style("", 3) is True
+    assert save(host, [BLE, LAN, OTHER, MAC]) is True
+    assert cards(host) == {BLE: (3, False), LAN: (18, True), OTHER: (3, False), MAC: (3, False)}
+    assert dict(sd.registered_devices()) == {BLE: 3, LAN: 18, OTHER: 3, MAC: 3}

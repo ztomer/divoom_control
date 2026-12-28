@@ -80,12 +80,22 @@ TOPOLOGY = {
 _FOUND = [{"address": DESK, "name": NAMES[DESK]}]
 #: What the app keeps for its next start: the startup scan runs only when ``load_config`` answers.
 _KEPT = {"email": "", "timeout": 10, "limit": 0, "slots": {}, "devices": _FOUND, "cloud_connected": False}
+#: The monthly push's panels: a style of its own or none, on or off, and a long name.
+_PUSHED_TO = [
+    {"address": mac, "name": name, "selected": on, "gallery_style": style, "style_chosen": chosen}
+    for mac, name, on, style, chosen in (
+        (DESK, NAMES[DESK], True, 3, True),
+        (SHELF, NAMES[SHELF], True, 18, False),
+        ("C0:FF:EE:00:00:03", "Kitchen Pixoo Max by the window", False, 16, True),
+        ("C0:FF:EE:00:00:04", "Attic Timebox", False, 18, False),
+    )
+]
 _REPLIES = {
     "load_config": _KEPT,
     "scan_devices": _FOUND,
     "load_lan_devices": [{"ip": SHELF.removeprefix("LAN:"), "token_saved": True}],
     "store_notes": [],
-    "get_sync_candidates": [{"address": p["mac"], "name": NAMES[p["mac"]], "selected": True} for p in PANELS],
+    "get_sync_candidates": _PUSHED_TO,
     "get_tickers": ["BTC-USD", "AAPL"],
 }
 #: The bridge's answers, so that no tab is an empty state; ``tile`` stands for a picture of the app's.
@@ -103,6 +113,7 @@ API = f"""(() => {{
   return Object.assign(api, {{
     get_topology: () => ({{success: true, topology: {json.dumps(TOPOLOGY)}, screens: []}}),
     get_device_name: mac => names[mac],
+    get_gallery_style: mac => replies.get_sync_candidates.find(c => c.address === mac)?.gallery_style ?? 18,
     get_hour_type: () => true, get_temp_unit: () => false, get_low_power: () => false, get_auto_power_off: () => 30,
     get_cached_gallery_files: () => JSON.stringify([20, 80, 140, 200, 260, 320].map((hue, i) =>
       ({{file_id: `art${{i}}`, name: `Picture ${{i + 1}}`, path: '', preview_url: tile(hue)}}))),

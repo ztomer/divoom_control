@@ -110,6 +110,7 @@ REACHES_ALLOWLIST: dict[str, str] = {
     # ONE home for the device list — the same table, not a second copy.
     "divoom_gui/gallery_hot_api.py::settings_devices.registered_devices": "shared-state — one home for the fact; gated by check_hotchannel_parity.py",
     "divoom_gui/gallery_sync.py::settings_devices.device_classify": "shared-state — one home for the fact; gated by check_hotchannel_parity.py",
+    "divoom_gui/gallery_sync.py::settings_devices.has_style": "shared-state — a panel's own style, or none",
     "divoom_gui/gallery_sync.py::settings_devices.registered_devices": "shared-state — one home for the fact; gated by check_hotchannel_parity.py",
     "divoom_gui/gallery_sync.py::settings_devices.set_style": "shared-state — gated by check_hotchannel_parity.py",
     "divoom_gui/gallery_sync.py::settings_devices.set_registered": "shared-state — one home for the fact; gated by check_hotchannel_parity.py",

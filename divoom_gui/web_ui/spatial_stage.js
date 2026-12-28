@@ -489,7 +489,7 @@
         renderLoop();
     }
 
-    window.SpatialStage = { init: initSpatialStage, refresh: refreshBenchNodes, snap: snapToDesk, center: centerDevices, getSelectedMac: () => selectedMac, followSelection: followSelection, showDeck: showDeck };
+    window.SpatialStage = { init: initSpatialStage, refresh: refreshBenchNodes, snap: snapToDesk, center: centerDevices, getSelectedMac: () => selectedMac, followSelection: followSelection, select: highlightNode, showDeck: showDeck };
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', initSpatialStage);

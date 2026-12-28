@@ -144,6 +144,12 @@ def device_classify(address: str) -> int:
     return _style(_read_or_empty(), _style_key(address) or "default")
 
 
+def has_style(address: str) -> bool:
+    """Whether a style was chosen for this device. Without one it gets the table's ``default``, the style
+    picked with no panel selected, else the cloud's own."""
+    return _as_classify(_read_or_empty().get("gallery", _style_key(address) or "default", fallback=None)) is not None
+
+
 def set_style(address: str, classify: int) -> bool:
     """Remember the gallery style ``address`` likes. It registers nothing: a
     panel taken off the hot channel stays off when its style is changed."""
@@ -200,8 +206,9 @@ def set_registered(addresses, galleries=None, known=None) -> bool:
 
     ``galleries`` optionally carries a per-device gallery (address → id); an
     address that already had one keeps it, and one taken off keeps it too: the
-    style is the panel's, not the push's. The rest of the settings file is
-    untouched.
+    style is the panel's, not the push's. One that had none has none still: a
+    row written for it would read as a choice nobody made. The rest of the
+    settings file is untouched.
 
     An address that names no panel is refused, by name in the log, and the
     others are saved. ``True`` only when every one of them was.
@@ -217,9 +224,8 @@ def set_registered(addresses, galleries=None, known=None) -> bool:
         if not parser.has_section("gallery"):
             parser.add_section("gallery")
         for panel in wanted:
-            has_style = parser.has_option("gallery", panel.key)
-            held = _style(parser, panel.key) if has_style else DEFAULT_CLASSIFY
-            parser.set("gallery", panel.key, str(_classify_or(styles.get(panel), held)))
+            if (style := _as_classify(styles.get(panel))) is not None:
+                parser.set("gallery", panel.key, str(style))
 
     try:
         settings_file.change(config_path(), edit)

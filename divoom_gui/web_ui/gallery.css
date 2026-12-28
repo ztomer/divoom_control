@@ -263,6 +263,17 @@
     max-width: 100%;
 }
 
+/* A panel of the Auto-Sync card: its switch, and under it the style it gets with the way to change it. */
+.sync-device-row { display: grid; gap: 6px; padding: 9px 0; }
+.sync-row-line { display: flex; align-items: center; gap: 8px; }
+.sync-row-style {
+    flex: 1;
+    min-width: 0;
+    margin-left: 18px; /* under the name, past the dot */
+    font-size: 12px;
+    color: var(--text-muted);
+}
+
 .hc-actions { display: flex; gap: 10px; }
 
 .hc-schedule {

@@ -283,6 +283,7 @@ class GallerySyncMixin(GalleryHotApiMixin):
                     "name": name or "Divoom Screen",
                     "selected": panel in selected,
                     "gallery_style": settings_devices.device_classify(address),
+                    "style_chosen": settings_devices.has_style(address),
                     "device_name": name or "Divoom Screen",
                 }
             )

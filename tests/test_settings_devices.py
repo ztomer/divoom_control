@@ -82,7 +82,7 @@ def test_the_gallery_new_is_a_choice_not_a_missing_value(settings_file):
     settings_file.write_text(f"[gallery]\ndefault = 17\n{device} = 0\n{plain} = 9\n", encoding="utf-8")
     assert sd.device_classify(device) == 0
     assert sd.set_registered([device, plain, other], {plain: 0}, known=[device, plain]) is True
-    assert sd.registered_devices() == [(device, 0), (plain, 0), (other, 18)]
+    assert sd.registered_devices() == [(device, 0), (plain, 0), (other, 17)]
 
     settings_file.write_text(f"[gallery]\ndefault = 0\n{device} = oops\n", encoding="utf-8")
     assert sd.registered_devices() == [(device, 0)]
