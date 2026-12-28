@@ -18,15 +18,18 @@ logger = logging.getLogger("divoom_gui.api")
 WALL = "MatrixWall"
 
 
-def write_refused(error: str, reply: dict | None = None) -> dict:
+def write_refused(error: str, reply: dict | None = None, *, cause: str = "") -> dict:
     """A display write that did not happen, in the shape the page reads
-    (`web_ui/display_write.js`): why, and -- when the daemon's reply names
-    them -- each wall panel whose write failed (`failed`, mac to reason) and
-    each slot with no panel (`degraded`)."""
+    (`web_ui/display_write.js`): why, the daemon's ``code`` and ``cause`` for
+    it (what the page's next step goes by, never the prose), and -- when the
+    daemon's reply names them -- each wall panel whose write failed (`failed`,
+    mac to reason) and each slot with no panel (`degraded`)."""
     reply = reply or {}
     return {
         "success": False,
         "error": error,
+        "code": reply.get("code") or "",
+        "cause": cause or reply.get("cause") or "",
         "failed": reply.get("failed") or {},
         "degraded": reply.get("degraded") or [],
     }
@@ -166,13 +169,19 @@ class ApiBase:
             return "The wall could not be built"
         return "The background service is not running"
 
+    def _no_display(self, mac) -> dict:
+        """The refusal of a write that named no display this app can reach."""
+        if not mac:
+            return write_refused(self._unreachable(mac), {"code": "no_device"})
+        return write_refused(self._unreachable(mac), cause="" if mac == WALL else "unreachable")
+
     def _write(self, mac, what: str, build_coro, *, before=None) -> dict:
         """Resolve the display ``mac`` names and run one write on it: the
         write's outcome (`write_outcome`), or why there was no display.
         ``before`` runs once the display is resolved, ahead of the write."""
         target = self._display(mac)
         if target is None:
-            return write_refused(self._unreachable(mac))
+            return self._no_display(mac)
         if before is not None:
             before()
         return write_outcome(what, mac, lambda: self._run_async(build_coro(target)))
@@ -208,12 +217,6 @@ class ApiBase:
             logger.exception("%s failed", what)
             return _lan_error(what, str(exc), "lan")
         return {"ok": True, "error": "", "cause": ""}
-
-    def _dispatch(self, mac, build_coro):
-        target = self._display(mac)
-        if target is None:
-            return False
-        return self._run_async(build_coro(target))
 
     def _run_async(self, coro, *, timeout: float = 120.0):
         # A3 (completion): bound the wait. The A3 hardening added this guard to

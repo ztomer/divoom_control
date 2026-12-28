@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import json
 import logging
-from divoom_gui.api import ApiBase
+from divoom_gui.api import WALL, ApiBase, write_outcome, write_refused
 
 logger = logging.getLogger("divoom_gui.api.tools")
 
@@ -86,19 +86,19 @@ class ToolsApi(ApiBase):
 
     def set_alarm(
         self, mac: str, index: int, enabled, hour: int, minute: int, week: int = 0, mode: int = 0, trigger_mode: int = 0
-    ) -> bool:
+    ) -> dict:
         logger.info(
             f"GUI Action: Set alarm {index} {int(hour):02d}:{int(minute):02d} enabled={enabled} week={week} on {mac}..."
         )
         status = 1 if (enabled in (True, 1, "1", "true", "True")) else 0
-        ok = self._tool_call(
+        done = self._tool_call(
             mac,
             lambda d: d.alarm.set_alarm(
                 int(index), status, int(hour), int(minute), int(week), int(mode), int(trigger_mode)
             ),
             "alarm",
         )
-        if ok:
+        if done["success"]:
             self._store_alarm_cache(
                 mac,
                 int(index),
@@ -109,41 +109,41 @@ class ToolsApi(ApiBase):
                     "week": int(week),
                 },
             )
-        return ok
+        return done
 
     # ── Sleep Aid ────────────────────────────────────────────────────
 
-    def start_sleep(self, mac: str, minutes: int = 30, color: str = "#2040ff", volume: int = 10) -> bool:
+    def start_sleep(self, mac: str, minutes: int = 30, color: str = "#2040ff", volume: int = 10) -> dict:
         from divoom_lib.utils.converters import color_to_rgb_list
 
         try:
             rgb = color_to_rgb_list(color)
         except Exception as e:
-            logger.error(f"start_sleep: bad colour {color!r}: {e}")
-            return False
+            return write_refused(f"{color!r} is not a colour: {e}")
         return self._tool_call(
             mac,
             lambda d: d.sleep.show_sleep(sleeptime=int(minutes), volume=int(volume), color=rgb, on=1),
-            f"sleep {minutes}min color={color} vol={volume}",
+            "sleep light",
         )
 
-    def stop_sleep(self, mac: str) -> bool:
-        return self._tool_call(mac, lambda d: d.sleep.show_sleep(on=0), "stop sleep")
+    def stop_sleep(self, mac: str) -> dict:
+        return self._tool_call(mac, lambda d: d.sleep.show_sleep(on=0), "end of the sleep light")
 
     # ── Tools (timer/countdown/noise) ────────────────────────────────
 
-    def _tool_call(self, mac, fn, label: str) -> bool:
-        logger.info(f"GUI Action: Tool {label} on {mac}...")
-        try:
-            target = self._panel(mac)
-            if target is None:
-                return False
-            return bool(self._run_async(fn(target)))
-        except Exception as e:
-            logger.error(f"tool {label} failed: {e}")
-            return False
+    def _tool_call(self, mac, fn, what: str) -> dict:
+        """One panel's write, answered as every display write is
+        (`write_outcome`). It answered a bare bool, so the page said "Failed"
+        and the daemon's reason reached only the log (DV.PAGEFAULTS)."""
+        logger.info(f"GUI Action: Tool {what} on {mac}...")
+        if mac == WALL:
+            return write_refused(f"the {what} is one panel's, not the wall's", cause="wall")
+        target = self._panel(mac)
+        if target is None:
+            return self._no_display(mac)
+        return write_outcome(what, mac, lambda: self._run_async(fn(target)))
 
-    def set_timer(self, mac: str, action: str = "start") -> bool:
+    def set_timer(self, mac: str, action: str = "start") -> dict:
         from divoom_lib.models import STI_CTRL_FLAG_TIMER_STARTED, STI_CTRL_FLAG_TIMER_PAUSED, STI_CTRL_FLAG_TIMER_RESET
 
         flag = {
@@ -151,23 +151,23 @@ class ToolsApi(ApiBase):
             "stop": STI_CTRL_FLAG_TIMER_PAUSED,
             "reset": STI_CTRL_FLAG_TIMER_RESET,
         }.get(action, STI_CTRL_FLAG_TIMER_STARTED)
-        return self._tool_call(mac, lambda d: d.timer.set_timer(flag), f"timer {action}")
+        return self._tool_call(mac, lambda d: d.timer.set_timer(flag), "stopwatch")
 
-    def set_countdown(self, mac: str, action: str = "start", minutes: int = 5, seconds: int = 0) -> bool:
+    def set_countdown(self, mac: str, action: str = "start", minutes: int = 5, seconds: int = 0) -> dict:
         from divoom_lib.models import STI_CTRL_FLAG_COUNTDOWN_START, STI_CTRL_FLAG_COUNTDOWN_CANCEL
 
         flag = STI_CTRL_FLAG_COUNTDOWN_CANCEL if action == "stop" else STI_CTRL_FLAG_COUNTDOWN_START
         return self._tool_call(
             mac,
             lambda d: d.countdown.set_countdown(flag, int(minutes), int(seconds)),
-            f"countdown {action} {minutes}:{seconds}",
+            "countdown",
         )
 
-    def set_noise(self, mac: str, action: str = "start") -> bool:
+    def set_noise(self, mac: str, action: str = "start") -> dict:
         from divoom_lib.models import STI_CTRL_FLAG_NOISE_START, STI_CTRL_FLAG_NOISE_STOP
 
         flag = STI_CTRL_FLAG_NOISE_STOP if action == "stop" else STI_CTRL_FLAG_NOISE_START
-        return self._tool_call(mac, lambda d: d.noise.set_noise(flag), f"noise {action}")
+        return self._tool_call(mac, lambda d: d.noise.set_noise(flag), "noise meter")
 
     # ── Device settings ──────────────────────────────────────────────
 
@@ -191,19 +191,19 @@ class ToolsApi(ApiBase):
         """True for a 24-hour clock."""
         return self._read_switch(mac, lambda d: d.system.get_hour_type(), "hour type")
 
-    def set_hour_type(self, mac: str, is_24h) -> bool:
+    def set_hour_type(self, mac: str, is_24h) -> dict:
         return self._tool_call(mac, lambda d: d.system.set_hour_type(1 if self._as_bool(is_24h) else 0), "hour type")
 
     def get_temp_unit(self, mac: str) -> bool | None:
         """True for Fahrenheit."""
         return self._read_switch(mac, lambda d: d.device.get_temp_type(), "temp unit")
 
-    def set_temp_unit(self, mac: str, fahrenheit) -> bool:
+    def set_temp_unit(self, mac: str, fahrenheit) -> dict:
         return self._tool_call(
             mac, lambda d: d.device.set_temp_type(1 if self._as_bool(fahrenheit) else 0), "temp unit"
         )
 
-    def sync_time(self, mac: str) -> bool:
+    def sync_time(self, mac: str) -> dict:
         """Set the device clock to this machine's local time.
 
         R72 P1.2. This used to build the packet through
@@ -230,10 +230,10 @@ class ToolsApi(ApiBase):
             lambda d: d.system.set_date_time(
                 year=now.year, month=now.month, day=now.day, hour=now.hour, minute=now.minute, second=now.second
             ),
-            "time sync",
+            "time",
         )
 
-    def set_device_name(self, mac: str, name: str) -> bool:
+    def set_device_name(self, mac: str, name: str) -> dict:
         return self._tool_call(mac, lambda d: d.device.set_device_name(str(name)), "device name")
 
     def get_device_name(self, mac: str) -> str | None:
@@ -243,7 +243,7 @@ class ToolsApi(ApiBase):
         """Minutes, 0 for off."""
         return self._read(mac, lambda d: d.device.get_auto_power_off(), "auto power off")
 
-    def set_auto_power_off(self, mac: str, minutes: int) -> bool:
+    def set_auto_power_off(self, mac: str, minutes: int) -> dict:
         # R72 P1.3: `device.` and not `system.` -- the daemon accepts
         # system./device./sound./bare for THIS command but only device./bare for
         # set_low_power below, and a path it does not accept falls through to a
@@ -253,13 +253,13 @@ class ToolsApi(ApiBase):
     def get_low_power(self, mac: str) -> bool | None:
         return self._read_switch(mac, lambda d: d.device.get_low_power(), "low power")
 
-    def set_low_power(self, mac: str, on) -> bool:
+    def set_low_power(self, mac: str, on) -> dict:
         return self._tool_call(mac, lambda d: d.device.set_low_power(1 if self._as_bool(on) else 0), "low power")
 
-    def set_fm_frequency(self, mac: str, freq_x10: int) -> bool:
-        return self._tool_call(mac, lambda d: d.radio.set_radio_frequency(int(freq_x10)), "fm")
+    def set_fm_frequency(self, mac: str, freq_x10: int) -> dict:
+        return self._tool_call(mac, lambda d: d.radio.set_radio_frequency(int(freq_x10)), "radio frequency")
 
-    def set_memorial(self, mac: str, index, enabled, month, day, hour, minute, title="") -> bool:
+    def set_memorial(self, mac: str, index, enabled, month, day, hour, minute, title="") -> dict:
         on = 1 if self._as_bool(enabled) else 0
         have = 1 if title else 0
         return self._tool_call(
@@ -267,21 +267,21 @@ class ToolsApi(ApiBase):
             lambda d: d.alarm.set_memorial_time(
                 int(index), on, int(month), int(day), int(hour), int(minute), have, str(title)
             ),
-            "memorial",
+            "anniversary",
         )
 
     # ── Display orientation + factory reset ──────────────────────────
 
-    def set_screen_dir(self, mac: str, direction) -> bool:
+    def set_screen_dir(self, mac: str, direction) -> dict:
         return self._tool_call(mac, lambda d: d.design.set_screen_dir(int(direction)), "screen direction")
 
-    def set_screen_mirror(self, mac: str, on) -> bool:
+    def set_screen_mirror(self, mac: str, on) -> dict:
         return self._tool_call(mac, lambda d: d.design.set_screen_mirror(self._as_bool(on)), "screen mirror")
 
-    def factory_reset(self, mac: str, confirm="") -> bool:
+    def factory_reset(self, mac: str, confirm="") -> dict:
         if str(confirm) != "RESET":
             logger.warning("factory_reset refused: missing/invalid confirm token")
-            return False
+            return write_refused("the reset was not confirmed")
         return self._tool_call(mac, lambda d: d.design.factory_reset(), "factory reset")
 
     # ── Scoreboard (a channel control, P5.6) ───────────────────────
@@ -303,11 +303,10 @@ class ToolsApi(ApiBase):
             logger.error(f"Work mode get failed: {e}")
             return None
 
-    def send_notification(self, mac: str, app_type, text="") -> bool:
+    def send_notification(self, mac: str, app_type, text="") -> dict:
         t = int(app_type)
         if not (1 <= t <= 14):
-            logger.warning(f"send_notification: app_type {t} out of range 1-14")
-            return False
+            return write_refused(f"{t} is not one of the panel's notification kinds (1 to 14)")
         msg = str(text or "").strip()
         if msg:
             return self._tool_call(mac, lambda d: d.notification.show_notification_text(t, msg), "notification")

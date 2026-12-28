@@ -41,21 +41,13 @@ document.addEventListener("DOMContentLoaded", () => {
         const albumId = parseInt(row?.getAttribute("data-album-id"));
         if (!albumId || !window.pywebview?.api?.play_album) return;
         btn.disabled = true;
-        window.pywebview.api.play_album(t.mac, albumId).then(res => {
+        /* R71 P3.4: {ok, error, cause}, not a bool — a Bluetooth-only device says so. */
+        window.DisplayWrite.reportWhenDone(window.pywebview.api.play_album(t.mac, albumId),
+            { mac: t.mac, done: "Album playing on device", failed: "The album did not play", transport: " LAN" }).then(playing => {
             btn.disabled = false;
-            /* R71 P3.4: {ok, error, cause}, not a bool — a Bluetooth-only
-               device now says so instead of "Failed to play album". */
-            const ok = res && res.ok;
-            window.showToast(
-                ok ? "Album playing on device"
-                   : window.DivoomCloud.problemText(res, "Failed to play album"),
-                ok ? "success" : "error", " LAN");
-            if (ok && window.setDeviceActivity) {
+            if (playing && window.setDeviceActivity) {
                 window.setDeviceActivity(t.mac, "photo_album", { albumId });
             }
-        }).catch(() => {
-            btn.disabled = false;
-            window.showToast("Failed to play album", "error");
         });
     });
 });

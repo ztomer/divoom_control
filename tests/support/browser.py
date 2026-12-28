@@ -285,7 +285,7 @@ TOAST_ELEMENT_ID = "toast"
 #: Records every toast the app raises, from ``document_start``, with what the
 #: element held immediately afterwards.
 #:
-#: ``showToast`` (``divoom_gui/web_ui/app_globals.js``) takes ``(message,
+#: ``showToast`` (``divoom_gui/web_ui/toast.js``) takes ``(message,
 #: type, transport)`` and writes ONE element every time — ``className = "toast
 #: <type> show"``, its content = the message as text + ``<span class="toast-transport">``,
 #: then a 3s timer drops ``show``. It has no id, no history, and no queue, and
@@ -298,7 +298,7 @@ TOAST_ELEMENT_ID = "toast"
 #: own toast.)
 #:
 #: A ``defineProperty`` trap rather than a spy assignment, because it is in place
-#: BEFORE ``app_globals.js`` defines the real function: a spy installed after
+#: BEFORE ``toast.js`` defines the real function: a spy installed after
 #: load is invisible to any code that captured ``window.showToast`` into a local
 #: first, which is not a hypothetical (that is how ``.catch(showToast)``-shaped
 #: code behaves).

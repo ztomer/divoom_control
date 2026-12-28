@@ -418,7 +418,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 return;
             }
 
-            window.showToast("Saving cloud credentials...", "success");
+            window.showToast("Saving cloud credentials...", "info");
             if (window.pywebview && window.pywebview.api) {
                 window.pywebview.api.save_credentials(email, pwd)
                     .then(res => {

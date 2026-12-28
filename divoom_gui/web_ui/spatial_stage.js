@@ -178,6 +178,7 @@
         const ribbonChips = document.getElementById('spatial-ribbon-chips');
         if (ribbonChips) ribbonChips.innerHTML = '';
         updateRoomFilterTabs();
+        window.WallSend?.refresh();
         // "No panels" is true whatever the arrangement says; with panels, the
         // bench waits for the daemon's arrangement before drawing any.
         if (devices.length === 0) { showNoPanels(bench, ribbonChips); return; }

@@ -127,7 +127,7 @@ class RecordingDaemon:
     def custom_art_push(self, file_ids, page, slot=None, slots=None, mac=None):
         return self._record("custom_art_push", mac=mac)
 
-    def hot_update(self, *, device_size=16, show=True, address=""):
+    def hot_update(self, *, device_size=16, show=True, address="", by="button"):
         return self._record("hot_update", address=address)
 
     def live_job_start(self, mac, kind, params):

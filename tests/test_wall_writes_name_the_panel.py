@@ -144,3 +144,31 @@ def test_a_display_write_naming_no_panel_says_why(api, name):
     reply = _reply(getattr(api, name)(*args_for(fn, "")))
     assert isinstance(reply, dict) and reply.get("success") is False, f"{name}: {reply!r}"
     assert reply.get("error"), f"{name} refused with no reason: {reply}"
+
+
+class _RefusingPanel(RecordingDaemon):
+    """A panel that answers nothing it is asked."""
+
+    def device_call(self, method, args=None, kwargs=None, target="device", blobs=None, token=None, mac=None):
+        super().device_call(method, args, kwargs, target, blobs, token, mac)
+        return {"success": False, "code": "device_failed", "error": WHY}
+
+
+def test_every_write_a_panel_refused_says_why(tmp_path):
+    """DV.PAGEFAULTS: the Tools tab's writes answered a bare false, so the page said "Failed"."""
+    silent, reached = {}, set()
+    with recorded_api(tmp_path) as gui:
+        gui._daemon_client = _RefusingPanel()
+        for name, fn in WRITES:
+            gui._daemon_client.requests.clear()
+            args = [*args_for(fn, A), *(["RESET"] if name == "factory_reset" else [])]
+            reply = _reply(getattr(gui, name)(*args))
+            sent = [kw["method"] for r, kw in gui._daemon_client.requests if r == "device_call"]
+            # A read says "unknown" by its own shape; a write has to say why.
+            if name.startswith("get_") or not sent:
+                continue
+            reached.add(name)
+            if not isinstance(reply, dict) or WHY not in str(reply.get("error")):
+                silent[name] = reply
+    assert {"set_timer", "sync_time", "set_alarm", "factory_reset", "play_aid_sleep", "set_clock"} <= reached
+    assert silent == {}, f"writes that keep the panel's reason to themselves: {silent}"

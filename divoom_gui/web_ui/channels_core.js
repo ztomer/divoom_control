@@ -96,16 +96,11 @@ document.addEventListener("DOMContentLoaded", () => {
             if (!t) return;
             const color = document.getElementById("text-color-input")?.value || "#00ffcc";
             if (window.pywebview?.api?.send_danmaku_text) {
-                window.pywebview.api.send_danmaku_text(t.mac, text, color).then(res => {
-                    /* R71 P3.1: res is {ok, error, cause}, not a bool. A
-                       Bluetooth-only device now says so instead of reporting a
-                       generic failure the user cannot act on. */
-                    const ok = res && res.ok;
-                    window.showToast(
-                        ok ? "Overlay sent"
-                           : window.DivoomCloud.problemText(res, "Failed to send overlay"),
-                        ok ? "success" : "error", " LAN");
-                });
+                /* R71 P3.1: the reply is {ok, error, cause}, not a bool. A
+                   Bluetooth-only device says so instead of reporting a
+                   generic failure the user cannot act on. */
+                window.DisplayWrite.reportWhenDone(window.pywebview.api.send_danmaku_text(t.mac, text, color),
+                    { mac: t.mac, done: "Overlay sent", failed: "Failed to send overlay", transport: " LAN" });
             }
         });
     }

@@ -53,15 +53,12 @@ document.addEventListener("DOMContentLoaded", () => {
         const sleepId = parseInt(row?.getAttribute("data-sleep-id"));
         if (!sleepId || !window.pywebview?.api?.play_aid_sleep) return;
         btn.disabled = true;
-        window.pywebview.api.play_aid_sleep(t.mac, sleepId, currentType).then(res => {
+        window.DisplayWrite.reportWhenDone(window.pywebview.api.play_aid_sleep(t.mac, sleepId, currentType),
+                                           { mac: t.mac, done: "Playing on device", failed: "The sound did not play" }).then(playing => {
             btn.disabled = false;
-            window.showToast(res ? "Playing on device" : "Failed to play sound", res ? "success" : "error", " BLE");
-            if (res && window.setDeviceActivity) {
+            if (playing && window.setDeviceActivity) {
                 window.setDeviceActivity(t.mac, "aid_sleep", { sleepId, sleepType: currentType });
             }
-        }).catch(() => {
-            btn.disabled = false;
-            window.showToast("Failed to play sound", "error");
         });
     });
 });

@@ -93,9 +93,10 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     function writeAlarm(mac, i, label) {
         const a = alarmState[i];
-        window.pywebview?.api?.set_alarm?.(mac, i, !!a.status, a.hour, a.minute, a.week).then(res => {
-            if (!res) window.showToast(`Failed to ${label || "update alarm"}`, "error", " BLE");
-        });
+        // The table shows the alarm, so only a write the panel did not take is said.
+        return window.DisplayWrite.reportWhenDone(
+            window.pywebview?.api?.set_alarm?.(mac, i, !!a.status, a.hour, a.minute, a.week),
+            { mac, failed: `Failed to ${label || "update alarm"}` });
     }
     function queueAlarmWrite(mac, i) {
         clearTimeout(alarmWriteTimers[i]);
@@ -190,13 +191,16 @@ document.addEventListener("DOMContentLoaded", () => {
         if (!e.target.closest("#alarms-clear-btn")) return;
         const mac = gestureMac();
         if (!mac) return;
+        const writes = [];
         for (let i = 0; i < ALARM_SLOTS; i++) {
             clearTimeout(alarmWriteTimers[i]);
             if (alarmIsEmpty(alarmState[i])) continue;
             alarmState[i] = { status: 0, hour: 0, minute: 0, week: 0 };
-            writeAlarm(mac, i, "clear alarm");
+            writes.push(writeAlarm(mac, i, "clear alarm"));
         }
         renderAlarmsTable();
-        window.showToast("All alarms cleared", "success", " BLE");
+        Promise.all(writes).then(taken => {
+            if (taken.every(Boolean)) window.showToast("All alarms cleared", "success", " BLE");
+        });
     });
 });

@@ -155,7 +155,7 @@ class LightingApi(ApiBase, WidgetFrameMixin):
         try:
             target = self._display(mac, cell_size=cell_size)
             if target is None:
-                return {**write_refused(self._unreachable(mac)), "previews": {}}
+                return {**self._no_display(mac), "previews": {}}
             self._stop_live_widgets(mac)
             if mac == WALL:
                 ok = self._run_async(target.show_image(file_path, art=art))
@@ -264,18 +264,13 @@ class LightingApi(ApiBase, WidgetFrameMixin):
         # neither — the command would ACK having sent an empty string.
         return self._lan_action(mac, "send the overlay", lambda t: t.lan.send_danmaku_text(Text=text, TextColor=color))
 
-    def play_aid_sleep(self, mac: str, sleep_id: int, sleep_type: int = 0) -> bool:
+    def play_aid_sleep(self, mac: str, sleep_id: int, sleep_type: int = 0) -> dict:
         """Play a browsed AidSleep cloud sound on the device (AidSleep/Play —
         BLE/SPP JSON, no cloud round-trip; see divoom_lib/tools/aid_sleep.py
         and divoomd/src/device_call/aid_sleep.rs). Not meaningful on a
         Virtual Wall (audio is per-device, not composite)."""
         logger.info(f"GUI Action: Playing AidSleep sound {sleep_id} (type={sleep_type})...")
         if mac == WALL:
-            logger.warning("AidSleep playback is not supported on a Virtual Wall target")
-            return False
+            return write_refused("a Virtual Wall has no single device to play it on", cause="wall")
         self._stop_live_widgets(mac)
-        try:
-            return self._dispatch(mac, lambda t: t.aid_sleep.play(int(sleep_id), int(sleep_type)))
-        except Exception as e:
-            logger.error(f"AidSleep play failed: {e}")
-            return False
+        return self._write(mac, "sound", lambda t: t.aid_sleep.play(int(sleep_id), int(sleep_type)))

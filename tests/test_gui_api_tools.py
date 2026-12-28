@@ -130,36 +130,36 @@ class TestToolsApiCoverage(unittest.TestCase):
         dev = MagicMock()
         dev.alarm.set_alarm = AsyncMock(return_value=False)
         self._on(dev)
-        self.assertFalse(self.api.tools.set_alarm(A, 0, True, 6, 0, 0))
+        self.assertFalse(self.api.tools.set_alarm(A, 0, True, 6, 0, 0)["success"])
         self.assertEqual(self.api.tools._load_alarm_cache(), {})
 
     def test_set_alarm_exception_returns_false(self):
         dev = MagicMock()
         dev.alarm.set_alarm = AsyncMock(side_effect=RuntimeError("boom"))
         self._on(dev)
-        self.assertFalse(self.api.tools.set_alarm(A, 0, True, 6, 0, 0))
+        self.assertFalse(self.api.tools.set_alarm(A, 0, True, 6, 0, 0)["success"])
 
     # ---- sleep aid: no-device + exception for both start and stop ------
 
     def test_start_sleep_no_device(self):
         self._on(None)
-        self.assertFalse(self.api.tools.start_sleep(A))
+        self.assertFalse(self.api.tools.start_sleep(A)["success"])
 
     def test_start_sleep_exception(self):
         dev = MagicMock()
         dev.sleep.show_sleep = AsyncMock(side_effect=RuntimeError("boom"))
         self._on(dev)
-        self.assertFalse(self.api.tools.start_sleep(A))
+        self.assertFalse(self.api.tools.start_sleep(A)["success"])
 
     def test_stop_sleep_no_device(self):
         self._on(None)
-        self.assertFalse(self.api.tools.stop_sleep(A))
+        self.assertFalse(self.api.tools.stop_sleep(A)["success"])
 
     def test_stop_sleep_exception(self):
         dev = MagicMock()
         dev.sleep.show_sleep = AsyncMock(side_effect=RuntimeError("boom"))
         self._on(dev)
-        self.assertFalse(self.api.tools.stop_sleep(A))
+        self.assertFalse(self.api.tools.stop_sleep(A)["success"])
 
     # ---- _tool_call exception path (no-target arm is covered by the
     # existing test_r8_no_device / test_r9_no_device tests) ---------------
@@ -168,7 +168,7 @@ class TestToolsApiCoverage(unittest.TestCase):
         dev = MagicMock()
         dev.timer.set_timer = MagicMock(side_effect=RuntimeError("boom"))
         self._on(dev)
-        self.assertFalse(self.api.tools.set_timer(A, "start"))
+        self.assertFalse(self.api.tools.set_timer(A, "start")["success"])
 
     # ---- get_device_name ------------------------------------------------
 
@@ -234,9 +234,9 @@ class TestToolsApiCoverage(unittest.TestCase):
         dev = MagicMock()
         dev.device.set_low_power = AsyncMock(return_value=True)
         self._on(dev)
-        self.assertTrue(self.api.tools.set_low_power(A, True))
+        self.assertTrue(self.api.tools.set_low_power(A, True)["success"])
         dev.device.set_low_power.assert_called_with(1)
-        self.assertTrue(self.api.tools.set_low_power(A, "off"))
+        self.assertTrue(self.api.tools.set_low_power(A, "off")["success"])
         dev.device.set_low_power.assert_called_with(0)
 
     # ---- factory_reset: ToolsApi's OWN confirm-token guard (defense in
@@ -246,7 +246,7 @@ class TestToolsApiCoverage(unittest.TestCase):
         dev = MagicMock()
         dev.design.factory_reset = AsyncMock(return_value=True)
         self._on(dev)
-        self.assertFalse(self.api.tools.factory_reset(A, "nope"))
+        self.assertFalse(self.api.tools.factory_reset(A, "nope")["success"])
         dev.design.factory_reset.assert_not_called()
 
     # ---- scoreboard set/get: success, no-device, exception --------------
@@ -295,4 +295,4 @@ class TestToolsApiCoverage(unittest.TestCase):
     # ---- send_notification: ToolsApi's own range guard, reached directly
 
     def test_tools_send_notification_out_of_range_direct(self):
-        self.assertFalse(self.api.tools.send_notification(A, 99))
+        self.assertFalse(self.api.tools.send_notification(A, 99)["success"])

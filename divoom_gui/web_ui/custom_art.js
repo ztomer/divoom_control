@@ -285,11 +285,11 @@
               `Page ${currentPage + 1} ${verb} (${result.files_pushed} slot${result.files_pushed !== 1 ? "s" : ""})`,
               "success", " BLE");
           } else {
-            window.showToast("Push failed: " + (result?.error || "unknown"), "error");
+            window.DisplayWrite.report(result, { mac, failed: `Page ${currentPage + 1} was not sent` });
           }
         })
         .catch((err) => {
-          window.showToast("Push error: " + err, "error");
+          window.DisplayWrite.report({ error: String(err) }, { mac, failed: `Page ${currentPage + 1} was not sent` });
         })
         .finally(() => {
           btn.disabled = false;

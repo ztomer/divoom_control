@@ -177,13 +177,8 @@
         send(w, reply, said) {
             w.nr = ++sent;
             if (w.patched) unanswered.set(w.display, [...waiting(w.display), w]);
-            return Promise.resolve(reply)
-                .catch(e => ({ success: false, error: (e && e.message) || String(e) }))
-                .then(res => {
-                    const taken = window.DisplayWrite.report(res, said);
-                    settle(w, taken);
-                    return taken;
-                });
+            return window.DisplayWrite.reportWhenDone(reply, Object.assign({ mac: w.mac }, said))
+                .then(taken => { settle(w, taken); return taken; });
         },
 
         isShown(w) { return !!w && this.selected() === w.display; },

@@ -213,16 +213,8 @@ document.addEventListener("DOMContentLoaded", () => {
             }
 
             if (mac && art.file_id && window.pywebview?.api?.play_gallery_art) {
-                window.pywebview.api.play_gallery_art(mac, art.file_id).then(res => {
-                    const r = (typeof res === "string") ? JSON.parse(res) : res;
-                    if (r && r.success) {
-                        window.showToast(`Pushed "${art.name}" to screen`, "success", " BLE");
-                    } else if (r && r.error) {
-                        window.showToast(`Gallery push: ${r.error}`, "error");
-                    }
-                }).catch(err => {
-                    window.showToast(`Gallery push error: ${err}`, "error");
-                });
+                window.DisplayWrite.reportWhenDone(window.pywebview.api.play_gallery_art(mac, art.file_id),
+                    { mac, done: `Pushed "${art.name}" to screen`, failed: `"${art.name}" was not shown` });
             }
         });
 

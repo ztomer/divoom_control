@@ -154,7 +154,7 @@ window.updateSidebarSpeakerIcon = function(_hasSpeaker) {
 };
 
 window.connectDevice = function(name, address) {
-    window.showToast(`Connecting to ${name}...`, "success");
+    window.showToast(`Connecting to ${name}...`, "info");
     // The mac goes with the state: the dot's SHAPE is the transport of the
     // target being connected, so a connect to a Wi-Fi panel shows the square
     // and not the Bluetooth circle it fell back to before.
@@ -215,13 +215,14 @@ window.connectDevice = function(name, address) {
                 window.setConnectionState({ mode: "inactive", mac: address });
                 // BLE Hardening P1: show the daemon's actionable reason (asleep /
                 // BT off / held by the phone app), not a generic failure.
+                const unexplained = `${name} did not connect: no reason was given. Check that it is on and near, then try again.`;
                 if (window.pywebview?.api?.get_last_connect_error) {
                     window.pywebview.api.get_last_connect_error().then(msg => {
                         window.showToast(msg && msg.trim()
-                            ? `${name}: ${msg}` : `Failed to connect to ${name}`, "error");
+                            ? `${name}: ${msg}` : unexplained, "error");
                     });
                 } else {
-                    window.showToast(`Failed to connect to ${name}`, "error");
+                    window.showToast(unexplained, "error");
                 }
                 // R34 §2: stop the pulse + restore the per-device hue.
                 if (window.renderDeviceDots) window.renderDeviceDots();

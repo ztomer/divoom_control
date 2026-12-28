@@ -91,25 +91,25 @@ class TestGuiApiCoreBasics(GuiApiTestBase):
         dev.alarm.set_alarm = AsyncMock(return_value=True)
         self._on(dev)
         ok = self.api.set_alarm(A, 2, True, 7, 30, 0b0011111)  # weekdays Mon-Fri
-        self.assertTrue(ok)
+        self.assertTrue(ok["success"])
         dev.alarm.set_alarm.assert_called_once_with(2, 1, 7, 30, 31, 0, 0)
 
     def test_set_alarm_no_device(self):
         self._on(None)
-        self.assertFalse(self.api.set_alarm(A, 0, True, 6, 0, 0))
+        self.assertFalse(self.api.set_alarm(A, 0, True, 6, 0, 0)["success"])
 
     def test_sleep_start_stop(self):
         """R7 Sleep Aid: start_sleep passes minutes/volume/color; stop sets on=0."""
         dev = MagicMock()
         dev.sleep.show_sleep = AsyncMock(return_value=True)
         self._on(dev)
-        self.assertTrue(self.api.start_sleep(A, 20, "#ff0000", 8))
+        self.assertTrue(self.api.start_sleep(A, 20, "#ff0000", 8)["success"])
         kw = dev.sleep.show_sleep.call_args.kwargs
         self.assertEqual(kw.get("sleeptime"), 20)
         self.assertEqual(kw.get("volume"), 8)
         self.assertEqual(kw.get("on"), 1)
         self.assertEqual(list(kw.get("color")), [255, 0, 0])
-        self.assertTrue(self.api.stop_sleep(A))
+        self.assertTrue(self.api.stop_sleep(A)["success"])
         self.assertEqual(dev.sleep.show_sleep.call_args.kwargs.get("on"), 0)
 
     def test_tools_timer_countdown_noise(self):
@@ -175,19 +175,19 @@ class TestGuiApiCoreBasics(GuiApiTestBase):
         dev.device.set_auto_power_off = AsyncMock(return_value=True)
         self._on(dev)
 
-        self.assertTrue(self.api.sync_time(A))
+        self.assertTrue(self.api.sync_time(A)["success"])
         kwargs = dev.system.set_date_time.call_args.kwargs
         assert set(kwargs) == {"year", "month", "day", "hour", "minute", "second"}, kwargs
         # A real clock, not the daemon's 2000-01-01 default.
         assert kwargs["year"] >= 2024, kwargs
 
-        self.assertTrue(self.api.set_auto_power_off(A, 60))
+        self.assertTrue(self.api.set_auto_power_off(A, 60)["success"])
         dev.device.set_auto_power_off.assert_called_with(60)
 
     def test_r8_no_device(self):
         self._on(None)
-        self.assertFalse(self.api.set_hour_type(A, True))
-        self.assertFalse(self.api.set_fm_frequency(A, 900))
+        self.assertFalse(self.api.set_hour_type(A, True)["success"])
+        self.assertFalse(self.api.set_fm_frequency(A, 900)["success"])
 
     def test_r9_screen_dir_mirror(self):
         """R9: screen dir/mirror reach d.design with bool/int coercion."""
@@ -207,17 +207,17 @@ class TestGuiApiCoreBasics(GuiApiTestBase):
         dev = MagicMock()
         dev.design.factory_reset = AsyncMock(return_value=True)
         self._on(dev)
-        self.assertFalse(self.api.factory_reset(A))  # no token
-        self.assertFalse(self.api.factory_reset(A, "yes"))  # wrong token
+        self.assertFalse(self.api.factory_reset(A)["success"])  # no token
+        self.assertFalse(self.api.factory_reset(A, "yes")["success"])  # wrong token
         dev.design.factory_reset.assert_not_called()
-        self.assertTrue(self.api.factory_reset(A, "RESET"))  # correct token
+        self.assertTrue(self.api.factory_reset(A, "RESET")["success"])  # correct token
         dev.design.factory_reset.assert_called_once()
 
     def test_r9_no_device(self):
         self._on(None)
-        self.assertFalse(self.api.set_screen_dir(A, 1))
-        self.assertFalse(self.api.set_screen_mirror(A, True))
-        self.assertFalse(self.api.factory_reset(A, "RESET"))
+        self.assertFalse(self.api.set_screen_dir(A, 1)["success"])
+        self.assertFalse(self.api.set_screen_mirror(A, True)["success"])
+        self.assertFalse(self.api.factory_reset(A, "RESET")["success"])
 
     def test_r10_send_notification(self):
         """R10: text vs icon-only path + app_type range guard."""
@@ -237,13 +237,13 @@ class TestGuiApiCoreBasics(GuiApiTestBase):
         dev.notification.show_notification.assert_called_with(2)
         # out-of-range refused without sending
         dev.notification.show_notification.reset_mock()
-        self.assertFalse(self.api.send_notification(A, 0))
-        self.assertFalse(self.api.send_notification(A, 15))
+        self.assertFalse(self.api.send_notification(A, 0)["success"])
+        self.assertFalse(self.api.send_notification(A, 15)["success"])
         dev.notification.show_notification.assert_not_called()
 
     def test_r10_no_device(self):
         self._on(None)
-        self.assertFalse(self.api.send_notification(A, 6))
+        self.assertFalse(self.api.send_notification(A, 6)["success"])
 
     def test_scan_devices(self):
         """R17 P5: scanning is owned by the daemon; the GUI proxies via scan()."""

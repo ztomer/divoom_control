@@ -20,7 +20,13 @@
    the daemon sends to every slot, and the toast names each slot that did not
    take it (`web_ui/display_write.js`). The deck showed the bench's panel
    instead, so a wall gesture changed one panel of it. Volume is offered only
-   when every slot's panel has a speaker, as the daemon reports it. */
+   when every slot's panel has a speaker, as the daemon reports it.
+
+   The power button is brightness 0, and back: to the level THAT panel had
+   (DV.PAGEFAULTS; it was 85 for every panel). The last level above 0 a panel
+   reported or took is kept by its address, across restarts, because a panel
+   that is off reports 0 and cannot say it. It is never shown as the panel's
+   level, and a panel that never said one is sent none. */
 (function () {
     "use strict";
 
@@ -172,6 +178,34 @@
         if (e.vVal) e.vVal.textContent = v === null ? UNKNOWN : `${v}/15`;
     }
 
+    // ── The level a panel goes back to ──────────────────────────────────
+    const ON_LEVELS = "divoomPanelOnLevels";
+    let onLevels = {};
+    try { onLevels = JSON.parse(localStorage.getItem(ON_LEVELS) || "{}") || {}; } catch (_) { /* none kept */ }
+    const onLevel = (mac) => onLevels[String(mac).toLowerCase()] || null;
+
+    // What a panel said, or took: the one way its levels change.
+    function learn(mac, levels) {
+        const d = record(mac);
+        if (d) d.levels = Object.assign({}, d.levels, levels);
+        const key = String(mac).toLowerCase();
+        if (!(levels.brightness > 0) || onLevels[key] === levels.brightness) return;
+        onLevels[key] = levels.brightness;
+        try { localStorage.setItem(ON_LEVELS, JSON.stringify(onLevels)); } catch (_) { /* kept for this run */ }
+    }
+
+    // A brightness on its way to a panel. The next press of the power button
+    // answers it, not the level the panel had before it.
+    const sending = {};
+    let sends = 0;
+    function send(macs, level, reply) {
+        const n = ++sends;
+        macs.forEach(m => { sending[m] = { level, n }; });
+        return Promise.resolve(reply).catch(e => ({ success: false, error: (e && e.message) || String(e) }))
+            .then(res => { macs.forEach(m => { if (sending[m]?.n === n) delete sending[m]; }); return res; });
+    }
+    const brightnessOf = (mac) => sending[mac] ? sending[mac].level : record(mac)?.levels?.brightness;
+
     let shownMac = null;
     let levelsRequest = 0;   // last-wins: a late reply for a panel you left is dropped
     const selected = () => shownMac;
@@ -199,9 +233,8 @@
             Promise.resolve(a.get_panel_levels(mac)).then(raw => {
                 const r = parse(raw);
                 if (!r || !r.ok) return;
-                const d = record(mac);
-                if (d) d.levels = { brightness: r.brightness, volume: r.volume };
-                if (ticket === levelsRequest && shownMac === mac) paint(d ? d.levels : r);
+                learn(mac, { brightness: r.brightness, volume: r.volume });
+                if (ticket === levelsRequest && shownMac === mac) paint(record(mac)?.levels || r);
             }, () => {});
         },
         // One sender per slider: the panel it is for, once per gesture, only
@@ -212,16 +245,36 @@
             const a = api();
             if (!mac || !window.panelIsLinked(mac)) {
                 window.showToast("That panel is not connected — connect it under Device Settings.", "error");
+                paint(record(mac)?.levels);
                 return;
             }
             const call = kind === "brightness" ? "set_brightness" : "set_volume";
             if (!a || typeof a[call] !== "function") return;
-            Promise.resolve(a[call](mac, value)).then(res => {
-                const done = kind === "brightness" ? `Brightness set to ${value}%` : `Volume set to ${value}/15`;
-                if (!window.DisplayWrite.report(res, { done, failed: `The panel did not take the ${kind}`, transport: null })) return;
-                const d = record(mac);
-                if (d) d.levels = Object.assign({}, d.levels, { [kind]: value });
+            const bright = kind === "brightness";
+            send(bright ? [mac] : [], value, a[call](mac, value)).then(res => {
+                const done = bright ? `Brightness set to ${value}%` : `Volume set to ${value}/15`;
+                const failed = bright ? "Brightness was not set" : "Volume was not set";
+                if (window.DisplayWrite.report(res, { mac, done, failed, transport: null })) learn(mac, { [kind]: value });
+                // One it refused goes back to what the panel has; a newer one on its way stands.
+                else if (shownMac === mac && !sending[mac]) paint(record(mac)?.levels);
             });
+        },
+        // Off, or back on at each panel's own level.
+        power() {
+            const target = selected();
+            const macs = target === WALL ? Object.keys(wallSlots()) : [target].filter(Boolean);
+            if (macs.some(m => brightnessOf(m) > 0)) { showBrightness(0); this.write("brightness", 0); return; }
+            const known = macs.filter(onLevel);
+            if (macs.length > 0 && known.length === 0) {
+                const who = target === WALL ? "No panel of the wall" : window.DisplayWrite.benchName(target);
+                window.showToast(`${who} has${target === WALL ? "" : " not"} said how bright it was. Set it with the slider.`, "info");
+                return;
+            }
+            const level = known.length ? onLevel(known[0]) : 0;
+            if (known.length === macs.length && known.every(m => onLevel(m) === level)) {
+                showBrightness(level);
+                this.write("brightness", level);
+            } else wallOnAtOwnLevels(macs);
         },
     };
 
@@ -241,7 +294,7 @@
         const a = api();
         const call = kind === "brightness" ? "set_brightness" : "set_volume";
         if (!a || typeof a[call] !== "function") return;
-        Promise.resolve(a[call](WALL, value)).then(res => {
+        send(kind === "brightness" ? Object.keys(slots) : [], value, a[call](WALL, value)).then(res => {
             const done = kind === "brightness" ? `Wall brightness set to ${value}%` : `Wall volume set to ${value}/15`;
             const ok = window.DisplayWrite.report(res, {
                 done, failed: `The wall did not take the ${kind}`, what: `the ${kind}`, slots, transport: " Wall" });
@@ -250,13 +303,35 @@
             // A failure that names no slot (no wall, no daemon) reached none.
             const took = ok || missed.length > 0
                 ? Object.keys(slots).filter(m => !missed.includes(m.toLowerCase())) : [];
-            took.forEach(m => {
-                const d = record(m);
-                if (d) d.levels = Object.assign({}, d.levels, { [kind]: value });
-            });
+            took.forEach(m => learn(m, { [kind]: value }));
             if (shownMac === WALL) paint(wallLevels());
         });
     }
+
+    // The wall comes back with each panel at the level it had: panels that had
+    // different ones get a write each, and one message says how it went.
+    function wallOnAtOwnLevels(macs) {
+        const a = api();
+        if (!a || typeof a.set_brightness !== "function") return;
+        const slots = wallSlots(), failed = {};
+        Promise.all(macs.map(m => {
+            const level = onLevel(m);
+            if (!level) { failed[m] = "it has not said how bright it was; set it with the slider"; return null; }
+            return send([m], level, a.set_brightness(m, level)).then(res => {
+                if (window.DisplayWrite.succeeded(res)) learn(m, { brightness: level });
+                else failed[m] = (res && res.error) || "no reason was given";
+            });
+        })).then(() => {
+            window.DisplayWrite.report({ success: Object.keys(failed).length === 0, failed }, {
+                done: "Each panel is back at its own level", failed: "Not every panel is back on",
+                what: "its level", slots, transport: " Wall" });
+            if (shownMac === WALL) paint(wallLevels());
+        });
+    }
+
+    // The slider at `level`, ahead of the panel's answer.
+    const showBrightness = (level) => paint(Object.assign({}, shownMac === WALL ? wallLevels() : record(shownMac)?.levels,
+                                                          { brightness: level }));
 
     document.addEventListener("DOMContentLoaded", () => {
         const e = els();
@@ -276,14 +351,7 @@
             e.v.addEventListener("change", ev => window.PanelLevels.write("volume", parseInt(ev.target.value)));
         }
         const power = document.getElementById("deck-device-power");
-        if (power && e.b) {
-            power.addEventListener("click", () => {
-                const next = parseInt(e.b.value) > 0 && e.b.dataset.state !== "unknown" ? 0 : 85;
-                e.b.value = next;
-                if (e.bVal) e.bVal.textContent = `${next}%`;
-                window.PanelLevels.write("brightness", next);
-            });
-        }
+        if (power) power.addEventListener("click", () => window.PanelLevels.power());
         window.refreshPanelFacts();
     });
 })();

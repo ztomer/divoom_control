@@ -9,23 +9,23 @@ class DeviceSettingsForwardMixin:
     def get_hour_type(self, mac: str) -> bool | None:
         return self.tools.get_hour_type(mac)
 
-    def set_hour_type(self, mac: str, is_24h) -> bool:
+    def set_hour_type(self, mac: str, is_24h) -> dict:
         return self.tools.set_hour_type(mac, is_24h)
 
     def get_temp_unit(self, mac: str) -> bool | None:
         return self.tools.get_temp_unit(mac)
 
-    def set_temp_unit(self, mac: str, fahrenheit) -> bool:
+    def set_temp_unit(self, mac: str, fahrenheit) -> dict:
         return self.tools.set_temp_unit(mac, fahrenheit)
 
     def get_auto_power_off(self, mac: str) -> int | None:
         return self.tools.get_auto_power_off(mac)
 
-    def set_auto_power_off(self, mac: str, minutes: int) -> bool:
+    def set_auto_power_off(self, mac: str, minutes: int) -> dict:
         return self.tools.set_auto_power_off(mac, minutes)
 
     def get_low_power(self, mac: str) -> bool | None:
         return self.tools.get_low_power(mac)
 
-    def set_low_power(self, mac: str, on) -> bool:
+    def set_low_power(self, mac: str, on) -> dict:
         return self.tools.set_low_power(mac, on)

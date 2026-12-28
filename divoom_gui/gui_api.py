@@ -20,7 +20,7 @@ from divoom_gui.lighting_forward import LightingForwardMixin
 from divoom_gui.device_settings_forward import DeviceSettingsForwardMixin
 from divoom_gui.panels import PanelsMixin
 
-from divoom_gui.api import AsyncLoopThread
+from divoom_gui.api import AsyncLoopThread, write_refused
 from divoom_gui.api.connection import ConnectionApi
 from divoom_gui.api.lighting import LightingApi
 from divoom_gui.api.tools import ToolsApi
@@ -177,28 +177,28 @@ class DivoomGuiAPI(
 
     def set_alarm(
         self, mac: str, index: int, enabled, hour: int, minute: int, week: int = 0, mode: int = 0, trigger_mode: int = 0
-    ) -> bool:
+    ) -> dict:
         return self.tools.set_alarm(mac, index, enabled, hour, minute, week, mode, trigger_mode)
 
-    def start_sleep(self, mac: str, minutes: int = 30, color: str = "#2040ff", volume: int = 10) -> bool:
+    def start_sleep(self, mac: str, minutes: int = 30, color: str = "#2040ff", volume: int = 10) -> dict:
         return self.tools.start_sleep(mac, minutes, color, volume)
 
-    def stop_sleep(self, mac: str) -> bool:
+    def stop_sleep(self, mac: str) -> dict:
         return self.tools.stop_sleep(mac)
 
-    def set_timer(self, mac: str, action: str = "start") -> bool:
+    def set_timer(self, mac: str, action: str = "start") -> dict:
         return self.tools.set_timer(mac, action)
 
-    def set_countdown(self, mac: str, action: str = "start", minutes: int = 5, seconds: int = 0) -> bool:
+    def set_countdown(self, mac: str, action: str = "start", minutes: int = 5, seconds: int = 0) -> dict:
         return self.tools.set_countdown(mac, action, minutes, seconds)
 
-    def set_noise(self, mac: str, action: str = "start") -> bool:
+    def set_noise(self, mac: str, action: str = "start") -> dict:
         return self.tools.set_noise(mac, action)
 
-    def sync_time(self, mac: str) -> bool:
+    def sync_time(self, mac: str) -> dict:
         return self.tools.sync_time(mac)
 
-    def set_device_name(self, mac: str, name: str) -> bool:
+    def set_device_name(self, mac: str, name: str) -> dict:
         return self.tools.set_device_name(mac, name)
 
     def set_clock_rich(
@@ -213,22 +213,22 @@ class DivoomGuiAPI(
     ) -> dict:
         return self.lighting.set_clock_rich(mac, style, twentyfour, humidity, weather, date, color)
 
-    def set_fm_frequency(self, mac: str, freq_x10: int) -> bool:
+    def set_fm_frequency(self, mac: str, freq_x10: int) -> dict:
         return self.tools.set_fm_frequency(mac, freq_x10)
 
-    def set_memorial(self, mac: str, index, enabled, month, day, hour, minute, title="") -> bool:
+    def set_memorial(self, mac: str, index, enabled, month, day, hour, minute, title="") -> dict:
         return self.tools.set_memorial(mac, index, enabled, month, day, hour, minute, title)
 
-    def set_screen_dir(self, mac: str, direction) -> bool:
+    def set_screen_dir(self, mac: str, direction) -> dict:
         return self.tools.set_screen_dir(mac, direction)
 
-    def set_screen_mirror(self, mac: str, on) -> bool:
+    def set_screen_mirror(self, mac: str, on) -> dict:
         return self.tools.set_screen_mirror(mac, on)
 
-    def factory_reset(self, mac: str, confirm="") -> bool:
+    def factory_reset(self, mac: str, confirm="") -> dict:
         if str(confirm) != "RESET":
             logger.warning("factory_reset refused: missing/invalid confirm token")
-            return False
+            return write_refused("the reset was not confirmed")
         return self.tools.factory_reset(mac, confirm)
 
     # Lifecycle-settings methods (keep_daemon_alive / quit_menubar_on_exit) live
@@ -240,7 +240,7 @@ class DivoomGuiAPI(
             return {"success": False, "error": "daemon unavailable"}
         return client.live_job_list(mac)
 
-    def send_notification(self, mac: str, app_type, text="") -> bool:
+    def send_notification(self, mac: str, app_type, text="") -> dict:
         return self.tools.send_notification(mac, app_type, text)
 
     # ── macOS notification mirroring (daemon-owned) ───────────────────────

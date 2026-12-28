@@ -46,20 +46,13 @@ document.addEventListener("DOMContentLoaded", () => {
         const playId = parseInt(row?.getAttribute("data-play-id"));
         if (!playId || !window.pywebview?.api?.push_playlist) return;
         btn.disabled = true;
-        window.pywebview.api.push_playlist(t.mac, playId).then(res => {
+        /* R71 P3.4: {ok, error, cause}, not a bool — see photo_albums.js. */
+        window.DisplayWrite.reportWhenDone(window.pywebview.api.push_playlist(t.mac, playId),
+            { mac: t.mac, done: "Playlist pushed to device", failed: "The playlist was not sent", transport: " LAN" }).then(pushed => {
             btn.disabled = false;
-            /* R71 P3.4: {ok, error, cause}, not a bool — see photo_albums.js. */
-            const ok = res && res.ok;
-            window.showToast(
-                ok ? "Playlist pushed to device"
-                   : window.DivoomCloud.problemText(res, "Failed to push playlist"),
-                ok ? "success" : "error", " LAN");
-            if (ok && window.setDeviceActivity) {
+            if (pushed && window.setDeviceActivity) {
                 window.setDeviceActivity(t.mac, "playlist", { playId });
             }
-        }).catch(() => {
-            btn.disabled = false;
-            window.showToast("Failed to push playlist", "error");
         });
     });
 });

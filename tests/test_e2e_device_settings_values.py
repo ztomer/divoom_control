@@ -37,12 +37,13 @@ window.__panel = {
 window.__sets = true;
 window.__held = [];
 window.__calls = [];
+const outcome = (ok) => (ok ? {success: true} : {success: false, error: 'no answer'});
 const write = (m) => (mac, v) => {
     window.__calls.push([m, mac, v]);
-    if (window.__sets !== 'hold') return window.__sets;
+    if (window.__sets !== 'hold') return outcome(window.__sets);
     return new Promise(done => window.__held.push(done));
 };
-window.__release = (ok) => window.__held.shift()(ok);
+window.__release = (ok) => window.__held.shift()(outcome(ok));
 window.__api = {
   get_panels: () => JSON.stringify({ok: true, panels: [
     {mac: '%A%', connected: true, selected: false, model: 'DitooPlus', width: 16, height: 16, model_source: 'name'},
@@ -269,7 +270,7 @@ async def test_the_last_of_two_quick_sets_wins_whatever_order_they_answer_in(bro
         await _click(page, '#hour24-seg [data-val="1"]')
         await wait_js(page, "() => window.__held.length === 2")
         # The second click's reply comes first.
-        await eval_js(page, "() => { window.__held.pop()(true); }")
+        await eval_js(page, "() => { window.__held.pop()({success: true}); }")
         await eval_js(page, "() => window.__release(true)")
         await _settled(page, A)
         assert (await eval_js(page, _STATE))["clock"] == [["24-hour"], ""]

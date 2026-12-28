@@ -47,7 +47,6 @@
             </div>
             <!-- Bench Mode: shows Bench label and room filters in appbar -->
             <div id="appbar-bench-view" class="appbar-bench-view" style="display: none;">
-                <span class="spatial-jewel online"></span>
                 <span class="spatial-stage-title">BENCH</span>
                 <div id="stage-room-filters" class="stage-room-filters"></div>
             </div>
@@ -156,7 +155,7 @@
                     </div>
                     <div class="deck-meta-row">
                         <div class="deck-meta-left">
-                            <span class="spatial-jewel online" id="deck-device-dot"></span>
+                            <span class="spatial-jewel standby" id="deck-device-dot"></span>
                             <span class="deck-device-tag" id="deck-device-tag">–</span>
                         </div>
                         <button type="button" id="deck-device-power" class="deck-power-btn" title="Toggle Display Power" aria-label="Toggle Display Power"><svg class="kare-icon" viewBox="0 0 16 16"><path d="M8,2 L8,7 M5,4.2 C3.5,5.3 2.5,7.2 2.5,9.5 C2.5,12.5 5,15 8,15 C11,15 13.5,12.5 13.5,9.5 C13.5,7.2 12.5,5.3 11,4.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
@@ -527,14 +526,14 @@
                         </div>
                         <div class="card-body" style="display:flex; flex-direction:column; gap:12px; width:100%; box-sizing:border-box;">
                             <p style="font-size: 12px; color: var(--text-muted); margin: 0;">
-                                Select an image or animation to split across screens on the Spatial Bench (screens assigned to the Wall room).
+                                Select an image or animation to split across the panels on the bench: the ones in the Wall room, or every panel while that room is empty.
                             </p>
                             <div style="display:flex; gap:10px; width:100%; align-items:center;">
                                 <button id="browse-wall-art-btn" class="glow-btn compact" style="margin:0; white-space:nowrap;">Browse...</button>
                                 <div class="file-uploader" style="flex:1;">
                                     <input type="text" id="file-path-input" placeholder="No file selected" class="text-input" style="width:100%; box-sizing:border-box;" readonly>
                                 </div>
-                                <button id="apply-wall-art" class="glow-btn" style="margin:0; white-space:nowrap;">Split &amp; Push</button>
+                                <button id="apply-wall-art" class="glow-btn" style="margin:0; width:auto; white-space:nowrap;">Split &amp; Push</button>
                             </div>
                             <div id="file-preview-container" style="display:none; align-items:center; justify-content:center; padding:10px; background:rgba(0,0,0,0.2); border-radius:6px; border:1px solid rgba(255,255,255,0.05); text-align:center;">
                                 <img id="file-preview-img" src="" alt="Local Preview" style="max-width:120px; max-height:120px; border-radius:4px; object-fit:contain; border:1px solid rgba(255,255,255,0.1);">
@@ -593,7 +592,7 @@
     </div>
 
     <!-- Notification Overlay -->
-    <div id="toast" class="toast"></div>
+    <div id="toast" class="toast" role="status"></div>
     
     <script src="templates_tools.js"></script>
     <script src="templates_routines.js"></script>
@@ -602,6 +601,7 @@
     <script src="templates_settings.js"></script>
     <script src="templates_device_settings.js"></script>
     <script src="app_globals.js"></script>
+<script src="toast.js"></script>
 <script src="display_write.js"></script>
     <script src="cloud_result.js"></script>
     <script src="connection_events.js"></script>
@@ -620,6 +620,7 @@
     <script src="window_covered.js"></script>
     <script src="spatial_stage.js"></script>
     <script src="app_init.js"></script>
+<script src="wall_send.js"></script>
     <script src="channels_core.js"></script>
     <script src="channels_grids.js"></script>
     <script src="cloud_clock_faces.js"></script>

@@ -24,7 +24,7 @@ PLAIN = """Tom & "Jerry" &amp; 'Spike' <3"""
 _LISTS = """(() => { const N = %NAME%; return {
   fetch_gallery: () => JSON.stringify([{name: N, file_id: 'f1', likes: 3, preview_url: null}]),
   get_animated_preview: () => 'assets/pixoo.png',
-  play_gallery_art: () => JSON.stringify({success: true}),
+  play_gallery_art: () => ({success: true}),
   get_my_playlists: () => [{PlayId: 42, Name: N, Count: 3}],
   get_photo_albums: () => [{ClockId: 7, ClockName: N}],
   get_aid_sleep_list: () => [{SleepId: 5, Name: N}],
@@ -159,7 +159,7 @@ async def test_a_panels_name_is_shown_letter_for_letter(name):
             [PANEL, name],
         )
         toast = await wait_toast(page, "did not take", kind="error")
-        assert toast["rendered"]["text"] == f"Failed: {name} did not take it ({name})."
+        assert toast["rendered"]["text"] == f"Failed: {name} did not take it ({name}). Try again."
         await _nothing_ran(page)
 
 

@@ -12,20 +12,47 @@
     box-shadow: 0 10px 25px rgba(0,0,0,0.5);
     transform: translateY(100px);
     opacity: 0;
+    visibility: hidden; /* out of the tab order, and not read, while it is away */
     transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
     z-index: 1000;
     backdrop-filter: blur(10px);
     font-size: 14px;
     font-weight: 500;
+    max-width: min(420px, calc(100vw - 60px));
+    box-sizing: border-box;
+    overflow-wrap: anywhere;
 }
 
 .toast.show {
     transform: translateY(0);
     opacity: 1;
+    visibility: visible;
 }
 
 .toast.success { border-color: var(--primary); }
-.toast.error { border-color: #ef4444; }
+.toast.error { border-color: #ef4444; padding-right: 48px; }
+/* The kind's shape, silent to a screen reader: the role and the words say it there. */
+.toast.success::before { content: "✓" / ""; margin-right: 8px; }
+.toast.error::before { content: "✗" / ""; margin-right: 8px; }
+
+.toast-dismiss {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-main);
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+}
+.toast-dismiss::before { content: "×" / ""; }
+.toast-dismiss:hover { background: var(--border-color); }
+.toast-dismiss:focus-visible { outline: 2px solid var(--primary); }
 
 .toast-transport {
   font-size: 10px;

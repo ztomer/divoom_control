@@ -108,12 +108,12 @@
         const n = saving[at] = ++count;
         if (row === "off") typing = false;
         if (mac === shown) paint(row);
-        Promise.resolve(api()?.[ROWS[row].set]?.(mac, value)).catch(() => false).then(ok => {
+        window.DisplayWrite.reportWhenDone(api()?.[ROWS[row].set]?.(mac, value),
+                                           { mac, done, failed: "The setting was not saved" }).then(ok => {
             const k = known[at];
             if (ok && !(k && k.n > n)) known[at] = { value, n, from: "set", stale: false };
             if (saving[at] === n) delete saving[at];
             if (mac === shown) paint(row);
-            window.showToast(ok ? done : "Failed", ok ? "success" : "error", " BLE");
         });
     }
 

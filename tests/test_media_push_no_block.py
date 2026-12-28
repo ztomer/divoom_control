@@ -11,6 +11,7 @@ from pathlib import Path
 sys.path.append(str(Path(__file__).parent.parent))
 sys.path.append(str(Path(__file__).parent.parent / "divoom_gui"))
 
+from divoom_gui.api import ApiBase
 from divoom_gui.media_sync import MediaSyncMixin
 
 
@@ -53,10 +54,7 @@ def test_push_frame_returns_false_when_the_named_panel_resolves_to_nothing():
     o = MediaSyncMixin.__new__(MediaSyncMixin)
     o.wall_slots = {}
 
-    class _Lighting:
-        @staticmethod
-        def _display(mac, **_kw):
-            return None
-
-    o.lighting = _Lighting()
-    assert o._push_frame("", "/tmp/frame.png")["success"] is False
+    o.lighting = ApiBase(None, lambda: None, dict)
+    nowhere, no_service = o._push_frame("", "/tmp/frame.png"), o._push_frame("AA:00:00:00:00:01", "/tmp/frame.png")
+    assert (nowhere["success"], nowhere["error"], nowhere["code"]) == (False, "No panel selected", "no_device")
+    assert (no_service["success"], no_service["cause"]) == (False, "unreachable")

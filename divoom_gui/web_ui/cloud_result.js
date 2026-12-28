@@ -32,7 +32,7 @@
            browse, on the other transport. */
         no_lan_capability: "Add a WiFi-capable Divoom device in Settings → Hardware.",
         not_configured: "Add this device's IP address in Settings → Hardware.",
-        lan: "The device did not accept the command.",
+        lan: "Check that the device is on and on this network, then try again.",
         wall: "Pick a single device instead of a Virtual Wall.",
         input: "",
     };
@@ -50,10 +50,9 @@
     function renderProblem(el, reply, emptyLabel) {
         if (!el) return;
         const detail = (reply && reply.error) || emptyLabel || "Could not load.";
-        let hint = HINTS[reply && reply.cause] || "";
-        if (addsNothing(hint, detail)) hint = "";
+        const step = hint(reply && reply.cause, detail);
         const lines = [window.uiEl("div", "cloud-problem-reason", detail)];
-        if (hint) lines.push(window.uiEl("div", "cloud-problem-hint", hint));
+        if (step) lines.push(window.uiEl("div", "cloud-problem-hint", step));
         el.replaceChildren(window.uiEl("div", "empty-list cloud-problem", lines));
     }
 
@@ -70,18 +69,13 @@
         return null;
     }
 
-    /* The same reason+hint, as one line of text — for surfaces that report
-       through a toast rather than into a list element (the danmaku overlay is
-       the first). Deliberately the SAME producer as renderProblem: a second
-       way of phrasing "no" is how the old five-panel divergence started. */
-    function problemText(reply, fallback) {
-        const detail = (reply && reply.error) || fallback || "Could not do that.";
-        let hint = HINTS[reply && reply.cause] || "";
-        if (addsNothing(hint, detail)) hint = "";
-        return hint ? detail + " " + hint : detail;
+    /* The next step for `cause`, "" when there is none or `detail` says it already:
+       the same words whether the reason is in a list or in the message box
+       (`display_write.js`). */
+    function hint(cause, detail) {
+        const step = HINTS[cause] || "";
+        return addsNothing(step, detail || "") ? "" : step;
     }
 
-    window.DivoomCloud = {
-        unwrap: unwrap, renderProblem: renderProblem, problemText: problemText,
-    };
+    window.DivoomCloud = { unwrap: unwrap, renderProblem: renderProblem, hint: hint };
 })();

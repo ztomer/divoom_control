@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 from divoom_lib.utils.atomic_io import atomic_write_text
-from divoom_gui.api import write_outcome, write_refused
+from divoom_gui.api import write_outcome
 from divoom_gui.gallery_sync import GallerySyncMixin
 from divoom_gui.sysmon_widget import SysmonWidgetMixin
 
@@ -153,7 +153,7 @@ class MediaSyncMixin(SysmonWidgetMixin, GallerySyncMixin):
         """
         target = self.lighting._display(mac)
         if target is None:
-            return write_refused("No panel selected" if not mac else "The display could not be reached")
+            return self.lighting._no_display(mac)
         # On the wall, `_display` has just built it (`wall_configure`). This
         # used to call `target.connect()` first: a method the wall has never
         # had, refused `unsupported`, so a wall frame push always failed (P6.5,

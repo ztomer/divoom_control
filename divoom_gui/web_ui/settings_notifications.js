@@ -12,7 +12,13 @@ window.macNotifNeedsPermission = function(s) {
 document.addEventListener("DOMContentLoaded", () => {
     function api() { return window.pywebview && window.pywebview.api; }
     function dev() { return !window.requireDevice || window.requireDevice(); }
-    function toast(r, ok, fail) { window.showToast(r ? ok : (fail || "Failed"), r ? "success" : "error", " BLE"); }
+    // A setting of this app, kept in its settings file. One that was not written goes back to
+    // what the file still says.
+    function savedSetting(toggle, asked, ok, said) {
+        if (!ok && toggle.checked === asked) toggle.checked = !asked;
+        window.showToast(ok ? said : "The setting was not saved: the settings file could not be written. Try again.",
+                         ok ? "success" : "error");
+    }
 
     // ── R14 §3 — macOS notification mirroring (Settings → Devices card) ──
     const macToggle    = document.getElementById("macnotif-toggle");
@@ -155,7 +161,9 @@ document.addEventListener("DOMContentLoaded", () => {
                     const r = await a.start_notification_listener();
                     if (r && r.error) {
                         macToggle.checked = false;
-                        toast(null, "", "Mirror failed");  // why: the card's detail, read below
+                        const why = String(r.error).replace(/[.\s]+$/, "");
+                        window.showToast(`Mirroring did not start: ${why}. ${window.macNotifNeedsPermission(r)
+                            ? "Allow Full Disk Access, then turn it on again." : "Then turn it on again."}`, "error");
                         if (window.macNotifNeedsPermission(r)) {
                             window.showMacPermissionsDialog(r.full_disk_access_for);
                         }
@@ -212,11 +220,10 @@ document.addEventListener("DOMContentLoaded", () => {
     const keepDaemonToggle = document.getElementById("keep-daemon-toggle");
     if (keepDaemonToggle) {
         keepDaemonToggle.addEventListener("change", () => {
-            api()?.set_keep_daemon_alive?.(keepDaemonToggle.checked).then(ok => {
-                window.showToast(ok ? (keepDaemonToggle.checked
-                    ? "Menu bar will stay running after quit"
-                    : "Menu bar will close with the dashboard") : "Failed to save",
-                    ok ? "success" : "error");
+            const asked = keepDaemonToggle.checked;
+            api()?.set_keep_daemon_alive?.(asked).then(ok => {
+                savedSetting(keepDaemonToggle, asked, ok, asked
+                    ? "Menu bar will stay running after quit" : "Menu bar will close with the dashboard");
             });
         });
     }
@@ -225,11 +232,10 @@ document.addEventListener("DOMContentLoaded", () => {
     const quitMenubarToggle = document.getElementById("quit-menubar-toggle");
     if (quitMenubarToggle) {
         quitMenubarToggle.addEventListener("change", () => {
-            api()?.set_quit_menubar_on_exit?.(quitMenubarToggle.checked).then(ok => {
-                window.showToast(ok ? (quitMenubarToggle.checked
-                    ? "Menu bar will quit with the dashboard"
-                    : "Menu bar will keep running (relaunch from tray)") : "Failed to save",
-                    ok ? "success" : "error");
+            const asked = quitMenubarToggle.checked;
+            api()?.set_quit_menubar_on_exit?.(asked).then(ok => {
+                savedSetting(quitMenubarToggle, asked, ok, asked
+                    ? "Menu bar will quit with the dashboard" : "Menu bar will keep running (relaunch from tray)");
             });
         });
     }

@@ -145,7 +145,7 @@ def test_toast_condition_returns_the_record_not_a_boolean():
 def test_recorder_is_installed_before_the_app_defines_showtoast():
     """A spy assigned after load cannot see a `showToast` captured earlier.
 
-    `app_globals.js` assigns `window.showToast` at load, so the trap has to be an
+    `toast.js` assigns `window.showToast` at load, so the trap has to be an
     init script -- hence `install_toast_recorder` being documented as
     before-goto, and `wait_toast` raising rather than timing out when it is
     missing.
@@ -162,7 +162,7 @@ def test_toast_recorder_missing_is_an_assertion_error():
 
 # ── the real thing, against the real browser ──────────────────────────────────
 
-#: The shape `showToast` actually writes (`app_globals.js`): one element, its
+#: The shape `showToast` actually writes (`toast.js`): one element, its
 #: class replaced with the kind, its content replaced with the message as text plus
 #: an optional transport marker. Reproduced here so this file does not need the app.
 TOAST_PAGE = (

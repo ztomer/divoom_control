@@ -108,8 +108,8 @@ class TestGuiApiTopLevelCoverage(unittest.TestCase):
         self.assertEqual(self.api.get_alarms("AA:00:00:00:00:01"), "ALARMS")
         self.api.tools.get_alarms.assert_called_with("AA:00:00:00:00:01")
 
-        self.api.tools.set_low_power.return_value = True
-        self.assertTrue(self.api.set_low_power("AA:00:00:00:00:01", True))
+        self.api.tools.set_low_power.return_value = {"success": True}
+        self.assertTrue(self.api.set_low_power("AA:00:00:00:00:01", True)["success"])
         self.api.tools.set_low_power.assert_called_with("AA:00:00:00:00:01", True)
 
         self.api.tools.get_device_name.return_value = "Bedroom Pixoo"

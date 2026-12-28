@@ -76,55 +76,6 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
 
-    const applyWallArtBtn = document.getElementById("apply-wall-art");
-    if (applyWallArtBtn) {
-        applyWallArtBtn.addEventListener("click", () => {
-            const path = filePathInput?.value.trim();
-            if (!path) {
-                window.showToast("Please select an image file first", "error");
-                return;
-            }
-            if (window.SpatialRooms && !window.SpatialRooms.isLoaded()) {
-                window.showToast("The saved arrangement is still loading from the daemon. Try again in a moment.", "info");
-                return;
-            }
-            const allSlots = window.SpatialRooms ? window.SpatialRooms.getWallSlots() : (window.DivoomState.assignedSlots || {});
-            const wallMacs = Object.keys(allSlots).filter(mac => (allSlots[mac].room || '').toLowerCase() === 'wall');
-            const activeSlots = (wallMacs.length > 0)
-                ? Object.fromEntries(wallMacs.map(mac => [mac, allSlots[mac]]))
-                : allSlots;
-            const slotCount = Object.keys(activeSlots).length;
-            // Panels the daemon will not make slots (P6.1), in the same scope
-            // as the wall: its room when one is named, else every panel. Said
-            // in the one toast this click raises, so the next cannot hide it.
-            const refused = (window.SpatialRooms ? window.SpatialRooms.getWallRefusals() : [])
-                .filter(r => wallMacs.length === 0 || r.room.toLowerCase() === 'wall');
-            const leftOut = refused.map(r => `${r.name} is left out. ${r.reason}`).join(' ');
-            if (slotCount === 0) {
-                window.showToast(leftOut || "No screens configured on the Spatial Bench!", "error");
-                return;
-            }
-            window.DivoomState.assignedSlots = activeSlots;
-            window.showToast(leftOut ? `Splitting image and syncing wall. ${leftOut}`
-                                     : "Splitting image and syncing wall...", "success");
-            if (window.pywebview && window.pywebview.api) {
-                window.pywebview.api.update_wall_slots(JSON.stringify(activeSlots));
-                // A file the user drops is a PICTURE: it is scaled across the wall (D14).
-                window.pywebview.api.display_wall_image("MatrixWall", path, "picture", 16).then(res => {
-                    if (window.DisplayWrite.report(res, { done: "Synchronized display wall", what: "the image",
-                                                          failed: "Failed to split and sync wall image", slots: activeSlots })) {
-                        const previews = (res && typeof res === "object" && res.previews) || {};
-                        Object.keys(previews).forEach(mac => {
-                            if (window.setDevicePreview) window.setDevicePreview(mac, previews[mac]);
-                            if (window.setDeviceActivity) window.setDeviceActivity(mac, "image", { src: previews[mac] });
-                        });
-                        if (window.SpatialStage?.refresh) window.SpatialStage.refresh();
-                    }
-                });
-            }
-        });
-    }
-
     // ── 7. Brightness and volume are per panel: panel_facts.js reads them from
     // the daemon for the panel shown and is their one sender (P5.1). ──
 

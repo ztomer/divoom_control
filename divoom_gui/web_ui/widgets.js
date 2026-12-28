@@ -33,12 +33,12 @@ document.addEventListener("DOMContentLoaded", () => {
         const mac = window.ChannelSettings.mac(true);
         if (!mac) return;
         {
-            window.showToast(`Fetching Yahoo price data for ${symbol}...`, "success");
+            window.showToast(`Fetching Yahoo price data for ${symbol}...`, "info");
             if (window.pywebview && window.pywebview.api) {
                 window.pywebview.api.apply_stock_ticker(mac, symbol).then(resJson => {
                     if (resJson) {
                         const res = JSON.parse(resJson);
-                        if (window.DisplayWrite.report(res, { done: `Displaying ${symbol} price frame!`,
+                        if (window.DisplayWrite.report(res, { mac, done: `Displaying ${symbol} price frame!`,
                                                               failed: `Failed to display ${symbol}`, transport: " Ext" })) {
                             const stockCard = document.getElementById("widget-card-stock");
                             if (stockCard) stockCard.classList.add("widget-active");

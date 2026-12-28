@@ -39,14 +39,6 @@ window.uiEl = function(tag, className, content, attrs) {
     return el;
 };
 
-window.showToast = function(message, type = "success", transport = null) {
-    const toast = document.getElementById("toast");
-    if (!toast) return;
-    toast.className = `toast ${type} show`;
-    toast.replaceChildren(message, ...(transport ? [window.uiEl("span", "toast-transport", transport)] : []));
-    setTimeout(() => { toast.classList.remove("show"); }, 3000);
-};
-
 // Is THIS panel linked, as the daemon last told us? Per-panel truth
 // (2026-09-12): `appConnected` is the selected panel's link, derived from the
 // same flags by setConnectionState, never a second opinion.

@@ -1,6 +1,8 @@
 document.addEventListener("DOMContentLoaded", () => {
     // Every Tools action names ONE panel, resolved at the gesture (P5.7).
     const panel = () => window.ChannelSettings.mac(true);
+    // What a write to the panel `mac` did, or why it did not (display_write.js).
+    const tell = (mac, reply, done, failed) => window.DisplayWrite.reportWhenDone(reply, { mac, done, failed });
 
     // ── 4. ROUTINES ──
     function saveSchedule() {
@@ -12,7 +14,8 @@ document.addEventListener("DOMContentLoaded", () => {
         if (window.pywebview?.api?.save_hot_channel_config) {
             window.pywebview.api.save_hot_channel_config(JSON.stringify({ enabled, interval })).then(ok => {
                 const st = document.getElementById("routines-auto-sync-status");
-                if (st) st.textContent = ok ? (enabled ? "Auto-sync on" : "Auto-sync off") : "Failed to save";
+                if (st) st.textContent = ok ? (enabled ? "Auto-sync on" : "Auto-sync off")
+                    : "Not saved: the settings file could not be written. Try again.";
             });
         }
     }
@@ -60,13 +63,11 @@ document.addEventListener("DOMContentLoaded", () => {
             const m = parseInt(document.getElementById("sleep-minutes")?.value) || 30;
             const c = document.getElementById("sleep-color")?.value || "#2040ff";
             const v = parseInt(document.getElementById("sleep-volume")?.value) || 10;
-            window.pywebview?.api?.start_sleep?.(mac, m, c, v).then(r =>
-                window.showToast(r ? "Sleep started" : "Failed to start sleep", r ? "success" : "error", " BLE"));
+            tell(mac, window.pywebview?.api?.start_sleep?.(mac, m, c, v), "Sleep started", "Sleep did not start");
         } else if (e.target.closest("#sleep-stop-btn")) {
             const mac = panel();
             if (!mac) return;
-            window.pywebview?.api?.stop_sleep?.(mac).then(r =>
-                window.showToast(r ? "Sleep stopped" : "Failed", r ? "success" : "error", " BLE"));
+            tell(mac, window.pywebview?.api?.stop_sleep?.(mac), "Sleep stopped", "Sleep did not stop");
         }
     });
 
@@ -76,8 +77,8 @@ document.addEventListener("DOMContentLoaded", () => {
         if (timerBtn) {
             const mac = panel();
             if (!mac) return;
-            window.pywebview?.api?.set_timer?.(mac, timerBtn.dataset.action).then(r =>
-                window.showToast(r ? `Stopwatch ${timerBtn.dataset.action}` : "Failed", r ? "success" : "error", " BLE"));
+            const action = timerBtn.dataset.action;
+            tell(mac, window.pywebview?.api?.set_timer?.(mac, action), `Stopwatch ${action}`, `Stopwatch did not ${action}`);
             return;
         }
         if (e.target.closest("#countdown-start-btn") || e.target.closest("#countdown-stop-btn")) {
@@ -86,16 +87,14 @@ document.addEventListener("DOMContentLoaded", () => {
             const action = e.target.closest("#countdown-stop-btn") ? "stop" : "start";
             const mm = parseInt(document.getElementById("countdown-min")?.value) || 0;
             const ss = parseInt(document.getElementById("countdown-sec")?.value) || 0;
-            window.pywebview?.api?.set_countdown?.(mac, action, mm, ss).then(r =>
-                window.showToast(r ? `Countdown ${action}` : "Failed", r ? "success" : "error", " BLE"));
+            tell(mac, window.pywebview?.api?.set_countdown?.(mac, action, mm, ss), `Countdown ${action}`, `Countdown did not ${action}`);
             return;
         }
         if (e.target.closest("#noise-start-btn") || e.target.closest("#noise-stop-btn")) {
             const mac = panel();
             if (!mac) return;
             const action = e.target.closest("#noise-stop-btn") ? "stop" : "start";
-            window.pywebview?.api?.set_noise?.(mac, action).then(r =>
-                window.showToast(r ? `Noise meter ${action}` : "Failed", r ? "success" : "error", " BLE"));
+            tell(mac, window.pywebview?.api?.set_noise?.(mac, action), `Noise meter ${action}`, `Noise meter did not ${action}`);
         }
     });
 
@@ -156,7 +155,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
     // ── Round 8: Device settings / weather / memorial / FM ─────────────
     function api() { return window.pywebview && window.pywebview.api; }
-    function toast(r, ok, fail) { window.showToast(r ? ok : (fail || "Failed"), r ? "success" : "error", " BLE"); }
 
     // The value rows of Device Settings (clock, temperature, power, auto
     // power-off, orientation, mirror) live in device_setting_values.js.
@@ -164,7 +162,7 @@ document.addEventListener("DOMContentLoaded", () => {
     document.addEventListener("click", (e) => {
         if (e.target.closest("#sync-time-btn")) {
             const mac = panel();
-            if (mac) api()?.sync_time?.(mac).then(r => toast(r, "Time synced"));
+            if (mac) tell(mac, api()?.sync_time?.(mac), "Time synced", "The time was not set");
         } else if (e.target.closest("#device-name-save")) {
             const name = document.getElementById("device-name-input")?.value.trim();
             if (!name) { window.showToast("Enter a name", "error"); return; }
@@ -172,9 +170,8 @@ document.addEventListener("DOMContentLoaded", () => {
             if (mac) {
                 // The reply renames the panel the click named, wherever the
                 // selection is by then (it renamed the one shown THEN).
-                api()?.set_device_name?.(mac, name).then(r => {
-                    toast(r, "Name saved");
-                    if (r) renamed(mac, name);
+                tell(mac, api()?.set_device_name?.(mac, name), "Name saved", "The name was not saved").then(saved => {
+                    if (saved) renamed(mac, name);
                 });
             }
         } else if (e.target.closest("#memorial-save")) {
@@ -186,7 +183,7 @@ document.addEventListener("DOMContentLoaded", () => {
             const da = parseInt(document.getElementById("memorial-day")?.value) || 1;
             const hh = parseInt(document.getElementById("memorial-hour")?.value) || 0;
             const mi = parseInt(document.getElementById("memorial-min")?.value) || 0;
-            api()?.set_memorial?.(mac, 0, enabled, mo, da, hh, mi, title).then(r => toast(r, "Anniversary saved"));
+            tell(mac, api()?.set_memorial?.(mac, 0, enabled, mo, da, hh, mi, title), "Anniversary saved", "The anniversary was not saved");
         } else if (e.target.closest("#factory-reset-btn")) {
             const mac = panel();
             if (!mac) return;
@@ -194,17 +191,16 @@ document.addEventListener("DOMContentLoaded", () => {
             // requires the literal "RESET" string before it sends anything.
             if (!window.confirm("Factory-reset this device? This wipes its stored config and cannot be undone.")) return;
             const token = window.prompt('This is irreversible. Type RESET (all caps) to confirm:');
-            if (token !== "RESET") { window.showToast("Factory reset cancelled", "error"); return; }
-            api()?.factory_reset?.(mac, "RESET").then(r => {
-                toast(r, "Device factory-reset");
-                if (r) window.DeviceSettingValues.forget(mac);
+            if (token !== "RESET") { window.showToast("Factory reset cancelled", "info"); return; }
+            tell(mac, api()?.factory_reset?.(mac, "RESET"), "Device factory-reset", "It was not reset").then(reset => {
+                if (reset) window.DeviceSettingValues.forget(mac);
             });
         } else if (e.target.closest("#notif-send")) {
             const mac = panel();
             if (!mac) return;
             const t = parseInt(document.getElementById("notif-app-select")?.value) || 7;
             const txt = document.getElementById("notif-text")?.value.trim() || "";
-            api()?.send_notification?.(mac, t, txt).then(r => toast(r, "Notification sent"));
+            tell(mac, api()?.send_notification?.(mac, t, txt), "Notification sent", "The notification was not sent");
         }
     });
 
@@ -212,7 +208,7 @@ document.addEventListener("DOMContentLoaded", () => {
     function tuneFM(mhz) {
         const x10 = Math.round(parseFloat(mhz) * 10);
         const mac = panel();
-        if (mac) api()?.set_fm_frequency?.(mac, x10).then(r => toast(r, `Tuned ${mhz} MHz`));
+        if (mac) tell(mac, api()?.set_fm_frequency?.(mac, x10), `Tuned ${mhz} MHz`, `The radio was not tuned to ${mhz} MHz`);
     }
     document.addEventListener("click", (e) => {
         if (e.target.closest("#fm-tune-btn")) {

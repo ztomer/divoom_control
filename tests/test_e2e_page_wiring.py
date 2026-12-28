@@ -127,7 +127,7 @@ async def test_the_mirror_switch_goes_back_when_the_listener_does_not_start():
     async with open_page(refused) as page:
         await _tab(page, "data-sources")
         await eval_js(page, "() => document.getElementById('macnotif-toggle').click()")
-        await wait_toast(page, "Mirror failed", kind="error")
+        await wait_toast(page, "Mirroring did not start: no database. Then turn it on again.", kind="error")
         await wait_js(page, "() => !document.getElementById('macnotif-toggle').checked")
         await wait_js(page, "() => document.getElementById('macnotif-detail').textContent.includes('no database')")
 

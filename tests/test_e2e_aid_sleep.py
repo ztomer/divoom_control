@@ -100,7 +100,7 @@ async def test_play_without_a_device_shows_connect_prompt_and_does_not_call_play
                 page,
                 """() => {
                 window.__playAidSleepCalls = [];
-                window.__api.play_aid_sleep = (mac, sleepId, type) => { window.__playAidSleepCalls.push([mac, sleepId, type]); return true; };
+                window.__api.play_aid_sleep = (mac, sleepId, type) => { window.__playAidSleepCalls.push([mac, sleepId, type]); return {success: true}; };
             }""",
             )
             await wait_js(page, "() => document.querySelectorAll('#aid-sleep-list .cloud-clock-row').length > 0")
@@ -135,7 +135,7 @@ async def test_play_with_a_device_calls_play_aid_sleep_with_the_real_sleep_id():
                 window.DivoomState.discoveredDevices = [{ address: 'E9:DITOO', name: 'Ditoo-light-2' }];
                 window.DivoomState.appConnected = true;
                 window.__playAidSleepCalls = [];
-                window.__api.play_aid_sleep = (mac, sleepId, type) => { window.__playAidSleepCalls.push([mac, sleepId, type]); return true; };
+                window.__api.play_aid_sleep = (mac, sleepId, type) => { window.__playAidSleepCalls.push([mac, sleepId, type]); return {success: true}; };
             }""",
             )
             await wait_js(page, "() => document.querySelectorAll('#aid-sleep-list .cloud-clock-row').length > 0")
