@@ -13,7 +13,7 @@ from pathlib import Path
 
 from divoom_gui import store_file
 from divoom_gui.daemon_bridge import DaemonDeviceProxy
-from divoom_lib.utils.atomic_io import atomic_write_config
+from divoom_lib import settings_file
 
 logger = logging.getLogger("divoom_gui")
 
@@ -23,18 +23,8 @@ class ScannerMixin:
 
     def save_scan_settings(self, timeout: int, limit: int) -> bool:
         try:
-            import configparser
-
-            config_file = Path.home() / ".config" / "divoom-control" / "config.ini"
-            config_file.parent.mkdir(parents=True, exist_ok=True)
-            cfg = configparser.ConfigParser()
-            if config_file.exists():
-                cfg.read(config_file)
-            if "gui" not in cfg:
-                cfg["gui"] = {}
-            cfg["gui"]["timeout"] = str(int(timeout))
-            cfg["gui"]["limit"] = str(int(limit))
-            atomic_write_config(config_file, cfg, mode=0o600)  # holds creds
+            path = Path.home() / ".config" / "divoom-control" / "config.ini"
+            settings_file.save(path, "gui", {"timeout": str(int(timeout)), "limit": str(int(limit))})
             return True
         except Exception as e:
             logger.warning(f"Failed to save scan config: {e}")
@@ -174,10 +164,10 @@ class ScannerMixin:
 
         timeout, limit = int(DEFAULT_SCAN_TIMEOUT), DEFAULT_SCAN_LIMIT
         try:
-            config_file = Path.home() / ".config" / "divoom-control" / "config.ini"
-            if config_file.exists():
+            path = Path.home() / ".config" / "divoom-control" / "config.ini"
+            if path.exists():
                 cfg = configparser.ConfigParser()
-                cfg.read(config_file)
+                cfg.read(path)
                 timeout = cfg.getint("gui", "timeout", fallback=timeout)
                 limit = cfg.getint("gui", "limit", fallback=limit)
         except Exception as e:
@@ -267,16 +257,7 @@ class ScannerMixin:
                 return list(known.values())
 
             store_file.change(cache_file, merge)
-            import configparser
-
-            config_file = cfg_dir / "config.ini"
-            cfg = configparser.ConfigParser()
-            if config_file.exists():
-                cfg.read(config_file)
-            if "gui" not in cfg:
-                cfg["gui"] = {}
-            cfg["gui"]["last_detected_count"] = str(len(results))
-            atomic_write_config(config_file, cfg, mode=0o600)
+            settings_file.save(cfg_dir / "config.ini", "gui", {"last_detected_count": str(len(results))})
         except Exception as ce:
             logger.warning(f"Failed to cache discovered devices/count: {ce}")
 
@@ -402,17 +383,8 @@ class ScannerMixin:
 
     def _persist_last_connected(self, address: str) -> None:
         try:
-            import configparser
-
-            config_file = Path.home() / ".config" / "divoom-control" / "config.ini"
-            config_file.parent.mkdir(parents=True, exist_ok=True)
-            cfg = configparser.ConfigParser()
-            if config_file.exists():
-                cfg.read(config_file)
-            if "gui" not in cfg:
-                cfg["gui"] = {}
-            cfg["gui"]["last_connected_device"] = address
-            atomic_write_config(config_file, cfg, mode=0o600)  # holds creds
+            path = Path.home() / ".config" / "divoom-control" / "config.ini"
+            settings_file.save(path, "gui", {"last_connected_device": address})
             logger.info(f"Saved last active connection: {address}")
         except Exception as save_err:
             logger.warning(f"Failed to persist active connection: {save_err}")

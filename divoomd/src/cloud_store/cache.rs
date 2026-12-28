@@ -6,8 +6,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Value};
 
-use super::{cache_file_path, write_private};
+use super::cache_file_path;
 use crate::cloud::{config_dir, DivoomCredentials};
+use crate::private_file::write_private;
 
 pub fn save_cache(creds: &DivoomCredentials) -> Result<(), String> {
     let path = cache_file_path().ok_or("cannot find cache directory")?;

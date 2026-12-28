@@ -38,6 +38,7 @@ import logging
 import os
 from pathlib import Path
 
+from divoom_lib import settings_file
 from divoom_lib.panel_id import PanelId
 
 logger = logging.getLogger("divoom_gui")
@@ -71,27 +72,15 @@ def config_path() -> Path:
     return Path.home() / ".config" / "divoom-control" / "config.ini"
 
 
-def _read_parser() -> configparser.ConfigParser:
-    """The settings file, parsed. Raises when it cannot be: a write starts
-    from what is there, and must not save the half that could be read."""
-    parser = configparser.ConfigParser()
-    parser.read(config_path(), encoding="utf-8")
-    return parser
-
-
 def _read_or_empty() -> configparser.ConfigParser:
     """The settings file for a reader. Never raises."""
     try:
-        return _read_parser()
+        parser = configparser.ConfigParser()
+        parser.read(config_path(), encoding="utf-8")
+        return parser
     except Exception as e:  # a broken settings file is not a crash
         logger.warning("Could not read %s: %s", config_path(), e)
         return configparser.ConfigParser()
-
-
-def _write(parser: configparser.ConfigParser) -> None:
-    from divoom_lib.utils.atomic_io import atomic_write_config
-
-    atomic_write_config(config_path(), parser, mode=0o600)  # config.ini holds creds
 
 
 def _panel_ids(texts) -> tuple[list[PanelId], list[str]]:
@@ -162,16 +151,18 @@ def set_style(address: str, classify: int) -> bool:
     if key is None:
         logger.warning("No gallery style kept for %r: it names no panel", address)
         return False
-    try:
-        parser = _read_parser()
+
+    def edit(parser: configparser.ConfigParser) -> None:
         # Before the row is added: in an older file a row IS a registration.
         _store_registered(parser, _registered(parser))
         if not parser.has_section("gallery"):
             parser.add_section("gallery")
         parser.set("gallery", key, str(int(classify)))
-        _write(parser)
+
+    try:
+        settings_file.change(config_path(), edit)
         return True
-    except (OSError, configparser.Error, TypeError, ValueError) as e:
+    except (OSError, TypeError, ValueError) as e:
         logger.warning("Could not save the gallery style to %s: %s", config_path(), e)
         return False
 
@@ -220,8 +211,7 @@ def set_registered(addresses, galleries=None, known=None) -> bool:
     chosen = galleries if isinstance(galleries, dict) else {}
     styles = {PanelId.parse(address): style for address, style in chosen.items()}
 
-    try:
-        parser = _read_parser()
+    def edit(parser: configparser.ConfigParser) -> None:
         stays = [p for p in _registered(parser) if p not in seen or p in wanted]
         _store_registered(parser, list(dict.fromkeys(stays + wanted)))
         if not parser.has_section("gallery"):
@@ -230,7 +220,9 @@ def set_registered(addresses, galleries=None, known=None) -> bool:
             has_style = parser.has_option("gallery", panel.key)
             held = _style(parser, panel.key) if has_style else DEFAULT_CLASSIFY
             parser.set("gallery", panel.key, str(_classify_or(styles.get(panel), held)))
-        _write(parser)
+
+    try:
+        settings_file.change(config_path(), edit)
         return not refused
     except Exception as e:
         logger.error("Could not write the hot channel's panels to %s: %s", config_path(), e)

@@ -5,7 +5,7 @@ import configparser
 from divoom_gui import settings_backup, store_file
 from divoom_lib import divoom_auth
 from divoom_lib.panel_id import PanelId
-from divoom_lib.utils.atomic_io import atomic_write_text, atomic_write_config  # A1
+from divoom_lib.utils.atomic_io import atomic_write_text  # A1
 
 logger = logging.getLogger("divoom_gui")
 

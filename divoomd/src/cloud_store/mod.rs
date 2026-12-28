@@ -17,8 +17,8 @@ pub(crate) use cache::{load_cache, save_cache, save_virtual_device};
 pub use ini::Password;
 
 use crate::cloud::config_dir;
-use crate::private_file::write_private;
 use crate::secret_store::{detect, SecretBackend};
+use crate::store_file::change_text;
 
 pub(crate) fn config_file_path() -> Option<PathBuf> {
     Some(config_dir()?.join("config.ini"))
@@ -58,7 +58,7 @@ pub(crate) fn load_config_with(
         return (email, file_pw);
     };
     if !file_pw.is_empty() {
-        migrate(path, &email, &file_pw, backend);
+        migrate(path, &file_pw, backend);
         return (email, file_pw);
     }
     match backend.get() {
@@ -73,7 +73,7 @@ pub(crate) fn load_config_with(
     }
 }
 
-fn migrate(path: &Path, email: &str, pw: &str, backend: &dyn SecretBackend) {
+fn migrate(path: &Path, pw: &str, backend: &dyn SecretBackend) {
     if let Err(e) = backend.set(pw) {
         eprintln!(
             "[Wrn] could not move the Divoom password into the {}: {e}; it stays in {}",
@@ -82,7 +82,12 @@ fn migrate(path: &Path, email: &str, pw: &str, backend: &dyn SecretBackend) {
         );
         return;
     }
-    match save_config_at(path, email, Password::Clear) {
+    // The email and the password may have been saved anew since `pw` was read.
+    let moved = change_text(path, |now| match ini::parse_divoom_section(now) {
+        (email, held) if held == pw => ini::merge_divoom_section(now, &email, Password::Clear),
+        _ => now.to_string(),
+    });
+    match moved {
         Ok(()) => eprintln!(
             "[Inf] moved the Divoom password from {} into the {}",
             path.display(),
@@ -157,39 +162,44 @@ pub(crate) fn save_config_with(
                 return save_config_at(path, email, Password::Keep);
             }
         }
-    } else {
-        backend.set(password).map_err(|e| {
-            format!(
-                "could not store the password in the {}: {e}",
-                backend.label()
-            )
-        })?;
+        // Only the password that was moved leaves the file.
+        return change_text(path, |now| {
+            let (_, held) = ini::parse_divoom_section(now);
+            let verb = if held == file_pw {
+                Password::Clear
+            } else {
+                Password::Keep
+            };
+            ini::merge_divoom_section(now, email.trim(), verb)
+        });
     }
+    backend.set(password).map_err(|e| {
+        format!(
+            "could not store the password in the {}: {e}",
+            backend.label()
+        )
+    })?;
     save_config_at(path, email, Password::Clear)
 }
 
-/// The file half of a save: read-modify-write of `[divoom]` at `path`.
+/// The file half of a save: `[divoom]` at `path`, changed in what the file
+/// holds now.
 pub(crate) fn save_config_at(path: &Path, email: &str, password: Password) -> Result<(), String> {
-    let existing = std::fs::read_to_string(path).unwrap_or_default();
-    write_private(
-        path,
-        &ini::merge_divoom_section(&existing, email.trim(), password),
-    )
+    change_text(path, |now| {
+        ini::merge_divoom_section(now, email.trim(), password)
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::{load_config_with, save_config_at, save_config_with, Password};
-    use crate::secret_store::FakeBackend;
+    use crate::secret_store::{FakeBackend, SecretBackend};
 
-    fn tmp(name: &str) -> std::path::PathBuf {
-        let mut p = std::env::temp_dir();
-        p.push(format!(
-            "divoomd_cfg_test_{}_{name}.ini",
-            std::process::id()
-        ));
-        let _ = std::fs::remove_file(&p);
-        p
+    /// A folder of its own, for its lock too, and the file in it.
+    fn tmp() -> (tempfile::TempDir, std::path::PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.ini");
+        (dir, path)
     }
 
     const PLAIN: &str = "[gui]\ntimeout = 120\n\n[divoom]\nemail = a@b.com\npassword = secret\n";
@@ -198,7 +208,7 @@ mod tests {
     // `save_config` to write the whole file left every merge test green.
     #[test]
     fn save_config_at_preserves_other_sections_on_disk() {
-        let p = tmp("preserve");
+        let (_dir, p) = tmp();
         std::fs::write(&p, PLAIN).unwrap();
         save_config_at(&p, "new@x.com", Password::Set("pw2")).unwrap();
         let after = std::fs::read_to_string(&p).unwrap();
@@ -212,12 +222,11 @@ mod tests {
             !p.with_extension("ini.tmp").exists(),
             "temp file left behind"
         );
-        let _ = std::fs::remove_file(&p);
     }
 
     #[test]
     fn without_a_store_the_file_keeps_the_password_and_a_blank_save_keeps_it() {
-        let p = tmp("nostore");
+        let (_dir, p) = tmp();
         std::fs::write(&p, PLAIN).unwrap();
         assert_eq!(
             load_config_with(&p, None),
@@ -230,12 +239,11 @@ mod tests {
             "credential erased: {after}"
         );
         assert!(after.contains("email = new@x.com"), "{after}");
-        let _ = std::fs::remove_file(&p);
     }
 
     #[test]
     fn a_plaintext_password_migrates_into_the_store_on_first_read() {
-        let p = tmp("migrate");
+        let (_dir, p) = tmp();
         std::fs::write(&p, PLAIN).unwrap();
         let store = FakeBackend::empty();
         assert_eq!(
@@ -266,12 +274,11 @@ mod tests {
             1,
             "migrated twice"
         );
-        let _ = std::fs::remove_file(&p);
     }
 
     #[test]
     fn a_store_that_refuses_leaves_the_file_as_it_was() {
-        let p = tmp("refuse");
+        let (_dir, p) = tmp();
         std::fs::write(&p, PLAIN).unwrap();
         let store = FakeBackend {
             fail_set: true,
@@ -288,12 +295,11 @@ mod tests {
             !after.contains("pw2") && after.contains("a@b.com"),
             "{after}"
         );
-        let _ = std::fs::remove_file(&p);
     }
 
     #[test]
     fn a_save_with_a_store_never_writes_the_password_to_the_file() {
-        let p = tmp("store_save");
+        let (_dir, p) = tmp();
         let store = FakeBackend::empty();
         save_config_with(&p, "a@b.com", "hunter2", Some(&store)).unwrap();
         let after = std::fs::read_to_string(&p).unwrap();
@@ -312,12 +318,11 @@ mod tests {
             load_config_with(&p, Some(&store)),
             ("b@c.com".into(), "hunter2".into())
         );
-        let _ = std::fs::remove_file(&p);
     }
 
     #[test]
     fn an_email_only_save_with_a_store_migrates_a_file_password_first() {
-        let p = tmp("email_only");
+        let (_dir, p) = tmp();
         std::fs::write(&p, PLAIN).unwrap();
         let store = FakeBackend::empty();
         save_config_with(&p, "new@x.com", "", Some(&store)).unwrap();
@@ -331,6 +336,70 @@ mod tests {
             !after.contains("secret") && after.contains("new@x.com"),
             "{after}"
         );
-        let _ = std::fs::remove_file(&p);
+    }
+
+    /// Two writers of one file need one lock. The app's writers hold this one
+    /// from their read to their write (`tests/test_settings_file.py`).
+    #[test]
+    fn a_save_without_the_folders_lock_is_refused() {
+        let (dir, p) = tmp();
+        std::fs::write(&p, PLAIN).unwrap();
+        std::fs::create_dir(dir.path().join(".stores.lock")).unwrap();
+        let why = save_config_with(&p, "new@x.com", "", None).unwrap_err();
+        assert!(why.contains(".stores.lock cannot be locked"), "{why}");
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), PLAIN);
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_is_not_written_over() {
+        let (_dir, p) = tmp();
+        let latin = b"[gui]\nname = caf\xe9\n";
+        std::fs::write(&p, latin).unwrap();
+        for backend in [None, Some(&FakeBackend::empty() as &dyn SecretBackend)] {
+            for password in ["", "pw2"] {
+                let why = save_config_with(&p, "new@x.com", password, backend).unwrap_err();
+                assert!(why.contains("is not written over"), "{why}");
+                assert_eq!(std::fs::read(&p).unwrap(), latin);
+            }
+        }
+    }
+
+    /// A store that takes its time: the file is saved anew while it does.
+    struct Slow<'a>(&'a std::path::Path, &'a str);
+
+    impl SecretBackend for Slow<'_> {
+        fn label(&self) -> &'static str {
+            "Slow"
+        }
+        fn get(&self) -> Result<Option<String>, String> {
+            Ok(None)
+        }
+        fn set(&self, _: &str) -> Result<(), String> {
+            std::fs::write(self.0, self.1).map_err(|e| e.to_string())
+        }
+    }
+
+    #[test]
+    fn a_password_that_moves_takes_no_newer_setting_back() {
+        let (_dir, p) = tmp();
+        let read = || std::fs::read_to_string(&p).unwrap();
+        // Another email, saved by another program while the password moved.
+        std::fs::write(&p, PLAIN).unwrap();
+        load_config_with(
+            &p,
+            Some(&Slow(&p, &PLAIN.replace("a@b.com", "newer@x.com"))),
+        );
+        assert_eq!(
+            read(),
+            "[gui]\ntimeout = 120\n\n[divoom]\nemail = newer@x.com\n"
+        );
+        // Another password, from a restored backup: it was not moved, so it stays.
+        let restored = PLAIN.replace("secret", "restored");
+        std::fs::write(&p, PLAIN).unwrap();
+        load_config_with(&p, Some(&Slow(&p, &restored)));
+        assert_eq!(read(), restored);
+        std::fs::write(&p, PLAIN).unwrap();
+        save_config_with(&p, "me@x.com", "", Some(&Slow(&p, &restored))).unwrap();
+        assert_eq!(read(), restored.replace("a@b.com", "me@x.com"));
     }
 }

@@ -46,6 +46,51 @@ async def test_a_sync_switch_that_was_not_saved_goes_back_and_says_so():
         assert json.loads(sent[1][1]) == {"checked": [], "known": ["AA:01", "AA:02"]}
 
 
+#: A bridge that works each call on a thread of its own: an answer comes when the test lets it.
+_THREADS = """{ __saved: ['AA:01'], __open: [],
+  __later: work => new Promise(done => window.__api.__open.push(() => done(work()))),
+  get_sync_candidates: () => { const now = JSON.stringify(['AA:01', 'AA:02'].map(address =>
+    ({address, name: address, selected: window.__api.__saved.includes(address)})));
+    return now; },
+  set_sync_targets: text => window.__api.__later(() => {
+    window.__api.__saved = JSON.parse(text).checked;
+    return true; }),
+}"""
+
+
+@pytest.mark.asyncio
+async def test_two_quick_flips_are_saved_one_after_the_other():
+    """Each call holds the whole list, so the older one worked on last would win."""
+    async with open_page(_THREADS) as page:
+        await _sync_card(page)
+        await eval_js(page, _FLIP, "AA:02")
+        await wait_calls(page, "set_sync_targets", 1)
+        await eval_js(page, _FLIP, "AA:01")
+        # Whatever has been sent is worked on in the other order, until nothing is left.
+        await eval_js(
+            page,
+            """async () => { const { __open } = window.__api;
+                 while (__open.length) { __open.pop()(); for (let i = 0; i < 9; i++) await null; } }""",
+        )
+        assert await eval_js(page, _SWITCHES) == [False, True]
+        assert await eval_js(page, "() => window.__api.__saved") == ["AA:02"]
+
+
+@pytest.mark.asyncio
+async def test_a_list_read_while_a_flip_is_saved_shows_the_flip():
+    async with open_page(_THREADS, held_ms=1000) as page:  # the page's own reads by the clock stay away
+        await eval_js(page, "() => window.updateSyncTargetList()")
+        await _sync_card(page)
+        await eval_js(page, _FLIP, "AA:02")
+        await wait_calls(page, "set_sync_targets", 1)
+        await eval_js(
+            page,
+            """async () => { const turn = async () => { for (let i = 0; i < 9; i++) await null; };
+                 window.updateSyncTargetList(); await turn(); window.__api.__open.shift()(); await turn(); }""",
+        )
+        assert await eval_js(page, _SWITCHES) == [True, True]
+
+
 @pytest.mark.asyncio
 async def test_a_failed_sync_save_that_a_later_one_made_good_says_nothing():
     """Each save sends every switch, so only the newest answer counts."""

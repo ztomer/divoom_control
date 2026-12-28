@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from divoom_gui import store_file
+from divoom_lib import settings_file
 from divoom_lib.utils.atomic_io import atomic_write_text
 
 logger = logging.getLogger("divoom_gui")
@@ -67,9 +68,9 @@ def export_to(path: Path, folder: Path) -> None:
             _text_of(key, value)
             data[key] = value
 
-    config_file = folder / "config.ini"
-    if config_file.exists():
-        data["config_ini"] = _text_of("config_ini", config_file.read_text(encoding="utf-8"))
+    settings = folder / "config.ini"
+    if settings.exists():
+        data["config_ini"] = _text_of("config_ini", settings.read_text(encoding="utf-8"))
 
     for key, (name, _) in _OTHERS.items():
         if (folder / name).exists():
@@ -98,12 +99,14 @@ def import_from(path: Path, folder: Path) -> None:
     # After the whole backup is checked: this puts a damaged file aside.
     for name in stores.values():
         store_file.load_or_refuse(folder / name)
+    if "config_ini" in texts:
+        settings_file.refuse_unreadable(folder / "config.ini")
 
+    # One change after the other: each takes the folder's lock.
     for key, name in stores.items():
         store_file.change(folder / name, lambda _, value=data[key]: value)
     if "config_ini" in texts:
-        # It holds the cloud password.
-        atomic_write_text(folder / "config.ini", texts["config_ini"], mode=0o600)
+        settings_file.replace(folder / "config.ini", texts["config_ini"])
     for key, (name, _) in _OTHERS.items():
         if key in texts:
             atomic_write_text(folder / name, texts[key])

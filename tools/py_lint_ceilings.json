@@ -30,7 +30,7 @@
   "divoom_gui/panel_relink.py": 2,
   "divoom_gui/panels.py": 3,
   "divoom_gui/permissions.py": 2,
-  "divoom_gui/presets_manager.py": 15,
+  "divoom_gui/presets_manager.py": 14,
   "divoom_gui/scanner_mixin.py": 17,
   "divoom_gui/single_instance.py": 2,
   "divoom_gui/sysmon_widget.py": 2,

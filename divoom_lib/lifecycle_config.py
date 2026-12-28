@@ -14,6 +14,8 @@ import configparser
 import logging
 from pathlib import Path
 
+from divoom_lib import settings_file
+
 logger = logging.getLogger("divoom_lib.lifecycle")
 
 
@@ -52,18 +54,9 @@ def set_keep_daemon_alive(value: bool, path: Path | None = None) -> bool:
     """Persist the flag. Returns True on success."""
     path = path or config_file()
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        cfg = configparser.ConfigParser()
-        if path.exists():
-            cfg.read(path)
-        if not cfg.has_section(SECTION):
-            cfg.add_section(SECTION)
-        cfg.set(SECTION, KEY, "true" if value else "false")
-        from divoom_lib.utils.atomic_io import atomic_write_config
-
-        atomic_write_config(path, cfg)
+        settings_file.save(path, SECTION, {KEY: "true" if value else "false"})
         return True
-    except (configparser.Error, OSError) as e:
+    except OSError as e:
         logger.warning("keep_daemon_alive write failed (%s)", e)
         return False
 
@@ -86,18 +79,9 @@ def set_quit_menubar_on_exit(value: bool, path: Path | None = None) -> bool:
     """Persist the flag. Returns True on success."""
     path = path or config_file()
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        cfg = configparser.ConfigParser()
-        if path.exists():
-            cfg.read(path)
-        if not cfg.has_section(SECTION):
-            cfg.add_section(SECTION)
-        cfg.set(SECTION, KEY_QUIT_MENUBAR, "true" if value else "false")
-        from divoom_lib.utils.atomic_io import atomic_write_config
-
-        atomic_write_config(path, cfg)
+        settings_file.save(path, SECTION, {KEY_QUIT_MENUBAR: "true" if value else "false"})
         return True
-    except (configparser.Error, OSError) as e:
+    except OSError as e:
         logger.warning("quit_menubar_on_exit write failed (%s)", e)
         return False
 

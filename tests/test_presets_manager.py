@@ -104,8 +104,8 @@ def test_save_credentials_returns_false_on_exception(home, monkeypatch):
     def _boom(*a, **k):
         raise RuntimeError("kaboom")
 
-    monkeypatch.setattr(presets_manager, "atomic_write_config", _boom)
     h = Host()
+    monkeypatch.setattr(h, "_client", _boom, raising=False)
     assert h.save_credentials("me@example.com", "pw") is False
 
 

@@ -30,6 +30,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from divoom_lib import settings_file
+
 logger = logging.getLogger(__name__)
 
 
@@ -72,18 +74,9 @@ def write_choice(choice: str, path: Path | None = None) -> bool:
         return False
     path = path or config_file()
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        cfg = configparser.ConfigParser()
-        if path.exists():
-            cfg.read(path)
-        if not cfg.has_section(SECTION):
-            cfg.add_section(SECTION)
-        cfg.set(SECTION, KEY, choice)
-        from divoom_lib.utils.atomic_io import atomic_write_config
-
-        atomic_write_config(path, cfg)
+        settings_file.save(path, SECTION, {KEY: choice})
         return True
-    except (configparser.Error, OSError) as e:
+    except OSError as e:
         logger.warning("theme write failed (%s)", e)
         return False
 

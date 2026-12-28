@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from divoom_gui import store_file
+from divoom_lib.utils import store_lock
 
 NOON = time.gmtime(1_798_027_200)
 RUST = Path(__file__).parent.parent / "divoomd" / "src"
@@ -20,7 +21,7 @@ def test_three_damaged_files_in_one_second_have_three_names(tmp_path):
     path = tmp_path / "links.json"
     for text in ("one", "two", "three"):
         path.write_text(text)
-        store_file._put_aside(path, NOON)
+        store_lock.put_aside(path, NOON)
     kept = {p.name: p.read_text() for p in tmp_path.iterdir()}
     assert kept == {
         "links.damaged-20261223T120000Z.json": "one",
@@ -77,7 +78,7 @@ def test_a_blocked_file_is_named_once_and_again_after_it_was_good(tmp_path, capl
 def test_what_cannot_be_put_aside_is_blocked(tmp_path):
     path = tmp_path / "presets.json"
     path.write_text("damaged")
-    (tmp_path / store_file.LOCK_NAME).touch()
+    (tmp_path / store_lock.LOCK_NAME).touch()
     tmp_path.chmod(0o500)
     try:
         with pytest.raises(store_file.StoreBlocked, match="cannot be put aside"):
@@ -88,7 +89,7 @@ def test_what_cannot_be_put_aside_is_blocked(tmp_path):
 
 
 def test_a_folder_that_cannot_be_locked_refuses_the_change(tmp_path):
-    (tmp_path / store_file.LOCK_NAME).mkdir()
+    (tmp_path / store_lock.LOCK_NAME).mkdir()
     with pytest.raises(store_file.StoreBlocked, match="cannot be locked"):
         store_file.change(tmp_path / "presets.json", lambda value: value)
 
@@ -104,20 +105,20 @@ def test_a_change_that_fails_leaves_the_file_and_the_lock_free(tmp_path):
 
 
 def test_a_lock_another_program_holds_ends_the_wait(tmp_path):
-    fd = os.open(tmp_path / store_file.LOCK_NAME, os.O_CREAT | os.O_WRONLY)
+    fd = os.open(tmp_path / store_lock.LOCK_NAME, os.O_CREAT | os.O_WRONLY)
     fcntl.flock(fd, fcntl.LOCK_EX)
-    waits = store_file._lock(tmp_path / "presets.json", patience=0)
+    waits = store_lock.lock(tmp_path / "presets.json", patience=0)
     with pytest.raises(store_file.StoreBlocked, match="does not let go"):
         waits.__enter__()
     os.close(fd)
-    with store_file._lock(tmp_path / "presets.json", patience=0):
+    with store_lock.lock(tmp_path / "presets.json", patience=0):
         pass
 
 
 def test_the_daemon_takes_the_same_lock_and_gives_the_same_name():
     """Two locks, or two names, would be no protection from the other program."""
     rust = (RUST / "store_file.rs").read_text(encoding="utf-8")
-    assert re.search(r'LOCK_NAME: &str = "(.*)";', rust)[1] == store_file.LOCK_NAME
+    assert re.search(r'LOCK_NAME: &str = "(.*)";', rust)[1] == store_lock.LOCK_NAME
     assert "try_lock()" in rust  # flock, on macOS and Linux
     # Each side's test pins the name for the same second.
     assert '"a.damaged-20261223T120000Z-2.json"' in (RUST / "store_file_tests.rs").read_text(encoding="utf-8")

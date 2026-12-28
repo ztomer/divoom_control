@@ -108,6 +108,16 @@ document.addEventListener("DOMContentLoaded", () => {
 
     window.loadGallery = loadGallery;
 
+    // What this page stores and reads back, one call after the other: the bridge
+    // works each call on a thread of its own, so of two sent side by side the
+    // older could be stored last, and a read could miss a save under way.
+    let lastCall = Promise.resolve();
+    function inTurn(call) {
+        const answer = lastCall.then(call);
+        lastCall = answer.catch(() => {});
+        return answer;
+    }
+
     // The selected panel, or "" (the backend's "default" style) when there is
     // none -- never the banner's "-" placeholder as if it were a panel (P5.5).
     function activeDeviceAddr() {
@@ -115,7 +125,8 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     window.persistGalleryStyle = function(classify) {
         if (window.pywebview?.api?.set_gallery_style) {
-            window.pywebview.api.set_gallery_style(activeDeviceAddr(), styleOf(classify));
+            const mac = activeDeviceAddr();
+            inTurn(() => window.pywebview.api.set_gallery_style(mac, styleOf(classify)));
         }
     };
     window.loadPreferredGalleryStyle = function() {
@@ -143,7 +154,7 @@ document.addEventListener("DOMContentLoaded", () => {
     function persistGalleryFilter() {
         const sort = readGallerySort();
         if (window.pywebview?.api?.set_gallery_filter) {
-            window.pywebview.api.set_gallery_filter(sort);
+            inTurn(() => window.pywebview.api.set_gallery_filter(sort));
         }
     }
 
@@ -311,15 +322,13 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     function persistSyncTargets(flipped) {
-        const checked = [];
-        const known = [];
-        syncTargetState.forEach((on, address) => {
-            known.push(address);
-            if (on) checked.push(address);
-        });
         if (window.pywebview && window.pywebview.api && window.pywebview.api.set_sync_targets) {
             const flip = ++syncFlips;
-            window.pywebview.api.set_sync_targets(JSON.stringify({ checked, known })).catch(() => false).then(ok => {
+            // The switches as they are when it is sent, so the last call stores the last state.
+            inTurn(() => {
+                const known = [...syncTargetState.keys()], checked = known.filter(address => syncTargetState.get(address));
+                return window.pywebview.api.set_sync_targets(JSON.stringify({ checked, known }));
+            }).catch(() => false).then(ok => {
                 if (ok || flip !== syncFlips) return;
                 window.showToast(`${flipped} was not changed: the list of panels could not be saved. Try again.`, "error");
                 window.updateSyncTargetList();
@@ -330,7 +339,7 @@ document.addEventListener("DOMContentLoaded", () => {
     window.updateSyncTargetList = function() {
         if (window.pywebview && window.pywebview.api && window.pywebview.api.get_sync_candidates) {
             const flip = syncFlips;
-            window.pywebview.api.get_sync_candidates().then(json => {
+            inTurn(() => window.pywebview.api.get_sync_candidates()).then(json => {
                 if (flip !== syncFlips) return;
                 try { window.renderSyncTargets(JSON.parse(json)); } catch (e) { /* ignore */ }
             });

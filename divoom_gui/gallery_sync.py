@@ -6,7 +6,8 @@ import base64
 import threading
 from pathlib import Path
 from divoom_gui import gallery_assets, store_file
-from divoom_lib.utils.atomic_io import atomic_write_config, atomic_write_text
+from divoom_lib import settings_file
+from divoom_lib.utils.atomic_io import atomic_write_text
 
 logger = logging.getLogger("divoom_gui")
 
@@ -382,21 +383,16 @@ class GallerySyncMixin(GalleryHotApiMixin):
         return json.dumps({"sort": 1})
 
     def set_gallery_filter(self, sort: int = 1) -> bool:
-        import configparser
-
-        try:
-            path = self._gallery_config_path()
-            path.parent.mkdir(parents=True, exist_ok=True)
-            cfg = configparser.ConfigParser()
-            if path.exists():
-                cfg.read(path)
-            if "gallery" not in cfg:
-                cfg["gallery"] = {}
-            cfg["gallery"]["gallery_sort"] = str(int(sort))
+        def edit(parser):
+            if not parser.has_section("gallery"):
+                parser.add_section("gallery")
+            parser.set("gallery", "gallery_sort", str(int(sort)))
             # The size is the panel's, not a preference (D14): a stale key
             # from the old picker is dropped rather than left to mislead.
-            cfg["gallery"].pop("gallery_file_size", None)
-            atomic_write_config(path, cfg, mode=0o600)  # config.ini holds creds
+            parser.remove_option("gallery", "gallery_file_size")
+
+        try:
+            settings_file.change(self._gallery_config_path(), edit)
             return True
         except Exception as e:
             logger.warning(f"set_gallery_filter failed: {e}")

@@ -4,7 +4,7 @@ import logging
 from pathlib import Path
 
 from divoom_gui.cloud_panels import CloudPanelMixin
-from divoom_lib.utils.atomic_io import atomic_write_config
+from divoom_lib import settings_file
 from divoom_lib.weather_provider import WEATHER_CONFIG_SECTION, saved_location
 
 logger = logging.getLogger("divoom_gui")
@@ -86,8 +86,6 @@ class WeatherCityMixin(CloudPanelMixin):
         Clearing is a first-class outcome, not an edge case: the user must be
         able to get back to IP geolocation without editing a config file.
         """
-        import configparser
-
         lat = str(lat or "").strip()
         lon = str(lon or "").strip()
         try:
@@ -97,16 +95,8 @@ class WeatherCityMixin(CloudPanelMixin):
                 # straight into a wttr.in URL, and a junk value would produce a
                 # confusing weather result rather than an obvious error.
                 location = f"{float(lat)},{float(lon)}"
-            path = self._weather_config_path()
-            path.parent.mkdir(parents=True, exist_ok=True)
-            cfg = configparser.ConfigParser()
-            if path.exists():
-                cfg.read(path)
-            if WEATHER_CONFIG_SECTION not in cfg:
-                cfg[WEATHER_CONFIG_SECTION] = {}
-            cfg[WEATHER_CONFIG_SECTION]["location"] = location
-            cfg[WEATHER_CONFIG_SECTION]["city_name"] = str(name or "") if location else ""
-            atomic_write_config(path, cfg, mode=0o600)  # config.ini holds creds
+            city = {"location": location, "city_name": str(name or "") if location else ""}
+            settings_file.save(self._weather_config_path(), WEATHER_CONFIG_SECTION, city)
             logger.info("weather location set to %s", f"{location} ({name})" if location else "IP geolocation")
             return True
         except ValueError:

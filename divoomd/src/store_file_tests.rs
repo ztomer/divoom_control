@@ -169,3 +169,21 @@ fn a_path_or_a_value_that_is_no_store_is_refused() {
     assert!(why.contains("a.json"), "{why}");
     assert!(!path.exists());
 }
+
+/// From the read to the write nobody else has the lock.
+#[test]
+fn a_text_is_changed_under_the_lock_as_it_is_on_the_disk() {
+    let dir = dir();
+    let path = dir.path().join("a.ini");
+    let add = |line: &'static str| {
+        change_text(&path, |now| {
+            assert!(lock(&path, Duration::ZERO).is_err(), "it is held");
+            format!("{now}{line}\n")
+        })
+    };
+    assert_eq!((add("one"), add("two")), (Ok(()), Ok(())));
+    assert_eq!(std::fs::read_to_string(&path).expect("read"), "one\ntwo\n");
+    let mode = path.metadata().expect("stat").permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600, "it may hold a password");
+    assert!(lock(&path, Duration::ZERO).is_ok(), "it is free again");
+}

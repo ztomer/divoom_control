@@ -18,7 +18,9 @@
 //! lock is `flock`, as for the app's single instance and the daemon's socket.
 //! A read takes no lock: every write is a rename of a whole file.
 //!
-//! `divoom_gui/store_file.py` is the same rules for the app.
+//! `divoom_gui/store_file.py` is the same rules for the app. `config.ini` is no
+//! store, but it is changed under the same lock, by [`change_text`] here and
+//! by `divoom_lib/settings_file.py` in the app.
 
 use serde::Serialize;
 use serde_json::Value;
@@ -120,6 +122,32 @@ pub fn change<T: Serialize>(
         .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
     crate::private_file::write_private(path, &text)?;
     Ok(Some(value))
+}
+
+/// Write `edit(the text at path now)`, private and whole, under the folder's
+/// lock. A missing file is an empty text.
+///
+/// A file that cannot be read, or is not text, is left as it is: taken for an
+/// empty one, the write would go over everything it holds.
+///
+/// `edit` must not change a file of this folder itself: the lock is held.
+///
+/// # Errors
+///
+/// When the file cannot be read, locked or written; it is then as it was.
+pub fn change_text(path: &Path, edit: impl FnOnce(&str) -> String) -> Result<(), String> {
+    let _lock = lock(path, PATIENCE)?;
+    let now = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == ErrorKind::NotFound => String::new(),
+        Err(e) => {
+            return Err(format!(
+                "{} cannot be read, and is not written over: {e}",
+                path.display()
+            ))
+        }
+    };
+    crate::private_file::write_private(path, &edit(&now))
 }
 
 /// Whether a damaged copy of `path` is kept beside it: what the store holds

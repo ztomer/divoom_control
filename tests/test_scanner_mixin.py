@@ -51,7 +51,7 @@ def test_save_scan_settings_merges_existing_gui_section(host, tmp_path):
 
 def test_save_scan_settings_exception_returns_false(host, monkeypatch):
     monkeypatch.setattr(
-        "divoom_gui.scanner_mixin.atomic_write_config", lambda *a, **k: (_ for _ in ()).throw(OSError("disk full"))
+        "divoom_lib.settings_file.atomic_write_config", lambda *a, **k: (_ for _ in ()).throw(OSError("disk full"))
     )
     assert host.save_scan_settings(30, 5) is False
 
@@ -296,7 +296,7 @@ def test_cache_discovered_reads_existing_config_and_preserves_gui_section(host, 
 
 def test_cache_discovered_config_write_exception_is_caught(host, monkeypatch, tmp_path):
     monkeypatch.setattr(
-        "divoom_gui.scanner_mixin.atomic_write_config", lambda *a, **k: (_ for _ in ()).throw(OSError("nope"))
+        "divoom_lib.settings_file.atomic_write_config", lambda *a, **k: (_ for _ in ()).throw(OSError("nope"))
     )
     # Should not raise despite the config write failing.
     host._cache_discovered([{"address": "AA:11", "name": "Pixoo"}])
@@ -328,7 +328,7 @@ def test_persist_last_connected_merges_existing_gui_section(host, tmp_path):
 
 def test_persist_last_connected_exception_is_caught(host, monkeypatch):
     monkeypatch.setattr(
-        "divoom_gui.scanner_mixin.atomic_write_config", lambda *a, **k: (_ for _ in ()).throw(OSError("nope"))
+        "divoom_lib.settings_file.atomic_write_config", lambda *a, **k: (_ for _ in ()).throw(OSError("nope"))
     )
     # Must not raise.
     host._persist_last_connected("AA:BB")
