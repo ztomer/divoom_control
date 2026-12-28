@@ -121,5 +121,8 @@ def test_the_page_says_which_of_them_happened(home, monkeypatch):  # noqa: F811
     assert kept["toast"] == [f"{IP} is already registered", "info"]
     assert kept["line"] == "Already registered. Nothing was changed."
     assert "success" not in kept["look"]
-    assert failed["toast"] == ["Failed to add Wi-Fi device", "error"]
+    assert failed["toast"] == [
+        f"{IP} was not saved: the settings file could not be written. Try again.",
+        "error",
+    ]
     assert failed["line"] == "Could not register device."

@@ -402,6 +402,17 @@ async def test_a_setting_that_was_not_written_goes_back(name):
 
 
 @pytest.mark.asyncio
+async def test_a_wi_fi_panel_that_was_not_deleted_is_said():
+    api = """{ load_lan_devices: () => JSON.stringify([{ip: '192.0.2.7', token_saved: true}]),
+      delete_lan_device: () => false }"""
+    async with open_page(api) as page:
+        await eval_js(page, "() => window.loadLanDevices()")
+        await wait_js(page, "() => document.querySelector('#lan-device-list td:last-child button')")
+        await eval_js(page, "() => document.querySelector('#lan-device-list td:last-child button').click()")
+        await wait_toast(page, "192.0.2.7 was not deleted: the settings file could not be written.", kind="error")
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("reason", ["the panel is held by another program", ""])
 async def test_a_connect_that_failed_says_what_the_daemon_said(reason):
     """And no more than it said: "asleep" or "away" is the daemon's to say."""
@@ -409,11 +420,7 @@ async def test_a_connect_that_failed_says_what_the_daemon_said(reason):
     async with open_page(api) as page:
         await eval_js(page, f"() => window.connectDevice('Desk', '{PANEL}')")
         said = await wait_toast(page, "Desk", kind="error")
-        assert said["message"] == (
-            f"Desk: {reason}"
-            if reason
-            else "Desk did not connect: no reason was given. Check that it is on and near, then try again."
-        )
+        assert said["message"] == f"Desk: It did not connect: {reason or 'no reason was given'}. Try again."
 
 
 def test_every_refusal_of_the_daemon_has_a_next_step():

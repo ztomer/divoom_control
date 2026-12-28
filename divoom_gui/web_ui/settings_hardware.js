@@ -352,6 +352,8 @@ document.addEventListener("DOMContentLoaded", () => {
                             if (ok) {
                                 window.showToast("Deleted Wi-Fi device", "success");
                                 window.loadLanDevices();
+                            } else {
+                                window.showToast(`${d.ip} was not deleted: ${FILE_NOT_WRITTEN}`, "error");
                             }
                         });
                 }
@@ -359,6 +361,9 @@ document.addEventListener("DOMContentLoaded", () => {
             tbody.appendChild(tr);
         });
     }
+
+    // The one way a saved Wi-Fi panel cannot be changed (`presets_manager.py`).
+    const FILE_NOT_WRITTEN = "the settings file could not be written. Try again.";
 
     // What `add_lan_device` answers when it saved: the toast, its kind, the line
     // under the fields and its colour. A new token is only saved here: a panel
@@ -393,7 +398,7 @@ document.addEventListener("DOMContentLoaded", () => {
                             if (tokenInput) tokenInput.value = "0";
                             window.loadLanDevices();
                         } else {
-                            window.showToast("Failed to add Wi-Fi device", "error");
+                            window.showToast(`${ip} was not saved: ${FILE_NOT_WRITTEN}`, "error");
                             window.loadStoreNotes();
                             if (probeResult) { probeResult.textContent = "Could not register device."; probeResult.className = "lan-probe-result error"; }
                         }

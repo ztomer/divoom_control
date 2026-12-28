@@ -215,14 +215,12 @@ window.connectDevice = function(name, address) {
                 window.setConnectionState({ mode: "inactive", mac: address });
                 // BLE Hardening P1: show the daemon's actionable reason (asleep /
                 // BT off / held by the phone app), not a generic failure.
-                const unexplained = `${name} did not connect: no reason was given. Check that it is on and near, then try again.`;
+                const said = (why) => window.DisplayWrite.report({ error: (why || "").trim() },
+                                                                 { mac: address, failed: "It did not connect" });
                 if (window.pywebview?.api?.get_last_connect_error) {
-                    window.pywebview.api.get_last_connect_error().then(msg => {
-                        window.showToast(msg && msg.trim()
-                            ? `${name}: ${msg}` : unexplained, "error");
-                    });
+                    window.pywebview.api.get_last_connect_error().then(said);
                 } else {
-                    window.showToast(unexplained, "error");
+                    said("");
                 }
                 // R34 §2: stop the pulse + restore the per-device hue.
                 if (window.renderDeviceDots) window.renderDeviceDots();
