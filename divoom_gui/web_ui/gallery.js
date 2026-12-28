@@ -126,7 +126,9 @@ document.addEventListener("DOMContentLoaded", () => {
     function activeDeviceAddr() {
         return window._activeDeviceMac() || "";
     }
+    let stylePicks = 0;  // a style read before the newest pick says nothing about it
     window.persistGalleryStyle = function(classify) {
+        stylePicks++;
         if (window.pywebview?.api?.set_gallery_style) {
             const mac = activeDeviceAddr();
             inTurn(() => window.pywebview.api.set_gallery_style(mac, styleOf(classify))).catch(() => false).then(ok => {
@@ -140,9 +142,9 @@ document.addEventListener("DOMContentLoaded", () => {
     };
     window.loadPreferredGalleryStyle = function() {
         if (window.pywebview?.api?.get_gallery_style) {
-            const mac = activeDeviceAddr();
+            const mac = activeDeviceAddr(), picks = stylePicks;
             return inTurn(() => window.pywebview.api.get_gallery_style(mac)).then(style => {
-                if (style !== null && style !== undefined) {
+                if (Number.isInteger(style) && picks === stylePicks) {
                     const tabs = document.getElementById("gallery-classify-tabs");
                     if (tabs) {
                         tabs.querySelectorAll(".cat-btn").forEach(b => {

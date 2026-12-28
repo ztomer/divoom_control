@@ -267,3 +267,20 @@ async def test_art_that_comes_late_is_not_shown_under_a_newer_style():
                  return [...document.querySelectorAll('.gallery-item h5')].map(h => h.textContent); }""",
         )
         assert shown == ["Art 5"]
+
+
+@pytest.mark.asyncio
+async def test_a_style_picked_while_the_panels_own_is_read_stays_picked():
+    async with open_page(_STYLES) as page:
+        await _style_card(page)
+        await eval_js(page, _PRESS, "Desk")
+        await wait_js(page, "() => document.activeElement.classList.contains('cat-btn')")
+        await eval_js(
+            page,
+            """async () => { let answer; const turn = async () => { for (let i = 0; i < 9; i++) await null; };
+                 window.__api.get_gallery_style = () => new Promise(done => { answer = () => done(0); });
+                 window.Divoom.onSelection({type: 'selection', mac: 'AA:02'}); await turn();
+                 document.querySelector(".cat-btn[data-style='40']").click(); answer(); await turn(); }""",
+        )
+        assert await eval_js(page, _PICKED) == "AI"
+        assert await wait_calls(page, "set_gallery_style", 1) == [["set_gallery_style", SHELF, 40]]

@@ -385,13 +385,16 @@ mod tests {
         let read = || std::fs::read_to_string(&p).unwrap();
         // Another email, saved by another program while the password moved.
         std::fs::write(&p, PLAIN).unwrap();
-        load_config_with(
-            &p,
-            Some(&Slow(&p, &PLAIN.replace("a@b.com", "newer@x.com"))),
-        );
+        let newer = PLAIN.replace("a@b.com", "newer@x.com");
+        load_config_with(&p, Some(&Slow(&p, &newer)));
         assert_eq!(
             read(),
             "[gui]\ntimeout = 120\n\n[divoom]\nemail = newer@x.com\n"
+        );
+        // Nothing is left to move: the store is asked, and this one holds none.
+        assert_eq!(
+            load_config_with(&p, Some(&Slow(&p, &newer))),
+            ("newer@x.com".into(), String::new())
         );
         // Another password, from a restored backup: it was not moved, so it stays.
         let restored = PLAIN.replace("secret", "restored");
