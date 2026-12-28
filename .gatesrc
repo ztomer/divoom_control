@@ -161,7 +161,7 @@ export GOH_LCI_TIMEOUT=2400
 # target/debug/divoomd for every later local run (D.BLEDBG;
 # tests/test_ci_local_leaves_ble_free_daemon.py). No `:` in a step, so the
 # wrapper is a script and not an inline `cmd; restore`.
-export GOH_DIR="${GOH_DIR:-$HOME/Projects/gates_of_heck}"
+export GOH_DIR="${GOH_DIR:-$HOME/.local/share/goh/root}"
 # ONE audit (GOH.AUDITONCE, 2026-11-17): rust_gate.sh audits Cargo.lock through goh's
 # advisory-db wrapper with .cargo/audit.toml and goh's shared rulings; a second step here
 # audited the same lock and refused the v0.130.0 pin push on RUSTSEC-2026-0543, which

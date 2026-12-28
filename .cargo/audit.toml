@@ -30,5 +30,4 @@ ignore = [
     "RUSTSEC-2026-0370", # zvariant unmaintained: only via tray-icon -> ksni 0.3.6 (zbus ^5)
     "RUSTSEC-2026-0371", # zbus_names unmaintained: only via tray-icon -> ksni 0.3.6 (zbus ^5)
     "RUSTSEC-2026-0372", # zvariant_derive unmaintained: only via tray-icon -> ksni 0.3.6 (zbus ^5)
-    "RUSTSEC-2026-0724", # zbus stops reading at an unknown header field: the locked 5.19.1 carries the fix, the advisory names only 6.9.0; held at 5 by tray-icon (newest 0.29.0) -> ksni ^0.3.9, goes when tray-icon takes ksni 0.4
 ]
