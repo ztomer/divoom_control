@@ -59,6 +59,41 @@ def test_the_card_shows_a_saved_panel_ticked_once_however_it_is_spelled(config):
     assert ticked(host) == [BLE.upper(), MAC, LAN]
 
 
+def add_wifi(config, *ips):
+    rows = [{"ip": ip, "token": 7} for ip in ips]
+    (config.parent / "presets.json").write_text(json.dumps({"lan_devices": rows}))
+
+
+def test_a_wifi_panel_added_in_settings_is_offered_by_its_address(config):
+    """DV.PANELCHOICES: the card never read the Wi-Fi panels a person typed in."""
+    add_wifi(config, "192.168.1.50", "abc")
+    (card,) = json.loads(_Host().get_sync_candidates())
+    assert (card["address"], card["name"], card["selected"]) == (LAN, "Wi-Fi: 192.168.1.50", False)
+    assert "token" not in card, "the token stays in presets.json"
+
+
+def test_a_wifi_panel_is_offered_once_whatever_else_names_it(config):
+    add_wifi(config, "192.168.1.50", "192.168.1.50")
+    (config.parent / "discovered_devices.json").write_text(json.dumps([{"address": LAN, "name": "Den"}]))
+    host = _Host()
+    host.wall_slots = {LAN.lower(): {"name": "Wall"}}
+    assert save(host, [LAN]) is True
+    (card,) = json.loads(host.get_sync_candidates())
+    assert (card["address"], card["name"], card["selected"]) == (LAN, "Den", True)
+
+
+def test_a_wifi_panel_already_pushed_to_stays_on_when_another_switch_is_saved(config):
+    """The card now shows a panel the settings held before: the next save must not
+    read it as taken off."""
+    host = _Host()
+    assert save(host, [LAN]) is True
+    add_wifi(config, "192.168.1.50", "192.168.1.51")
+    shown = [c["address"] for c in json.loads(host.get_sync_candidates())]
+    assert shown == [LAN, "LAN:192.168.1.51"]
+    assert save(host, [*ticked(host), BLE], shown) is True
+    assert on(host) == [LAN, BLE]
+
+
 @pytest.mark.parametrize("panel", [BLE, BLE.upper(), LAN, MAC])
 def test_a_panel_taken_off_stays_off_after_a_style_click(config, panel):
     host = _Host()

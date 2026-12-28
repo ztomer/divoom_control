@@ -314,10 +314,39 @@ def test_add_lan_device_appends_new_ip(home):
     assert len(data["lan_devices"]) == 2
 
 
+@pytest.mark.usefixtures("home")
+@pytest.mark.parametrize("text", ["abc", "", "192.168.1", "192.168.1.300", "fe80::1", "LAN:1.2.3.4", None])
+def test_add_lan_device_refuses_what_is_no_address_and_says_so(text):
+    """DV.PANELCHOICES: any text was stored, as a panel nothing can reach."""
+    h = Host()
+    assert h.add_lan_device(text, 1) == ""
+    assert "IPv4" in h.get_last_lan_error()
+    assert not (_cfg_dir(Path.home()) / "presets.json").exists()
+    assert h.add_lan_device("1.2.3.4", 1) == "added"
+    assert h.get_last_lan_error() == ""
+    assert [d["ip"] for d in json.loads(h.load_lan_devices())] == ["1.2.3.4"]
+
+
+@pytest.mark.usefixtures("home")
+def test_a_saved_row_that_is_no_address_is_listed_as_unusable_and_kept():
+    rows = [{"ip": "abc", "token": 1}, {"ip": "1.2.3.4", "token": 0}]
+    (_cfg_dir(Path.home()) / "presets.json").write_text(json.dumps({"lan_devices": rows}), encoding="utf-8")
+    h = Host()
+    assert json.loads(h.load_lan_devices()) == [
+        {"ip": "abc", "token_saved": True, "unusable": True},
+        {"ip": "1.2.3.4", "token_saved": False},
+    ]
+    assert h.add_lan_device("5.6.7.8", 0) == "added"
+    assert [d["ip"] for d in json.loads(h.load_lan_devices())] == ["abc", "1.2.3.4", "5.6.7.8"]
+    assert h.delete_lan_device("abc") is True, "the person can still delete it"
+    assert [d["ip"] for d in json.loads(h.load_lan_devices())] == ["1.2.3.4", "5.6.7.8"]
+
+
 def test_add_lan_device_exception_answers_nothing(home, monkeypatch):
     monkeypatch.setattr(store_file, "atomic_write_text", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("fail")))
     h = Host()
     assert h.add_lan_device("1.2.3.4", 1) == ""
+    assert "could not be written" in h.get_last_lan_error()
 
 
 # ── delete_lan_device (lines 243-255) ──────────────────────────────────────

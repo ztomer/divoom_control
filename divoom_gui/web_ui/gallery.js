@@ -247,6 +247,9 @@ document.addEventListener("DOMContentLoaded", () => {
     // card keeps what it was shown (`known`) and what is on (`checked`), and
     // the settings are told about both.
     let syncTargetState = new Map();
+    // Counts the switches flipped: what was asked before the newest flip, a
+    // save's answer or a read, says nothing about the card any more.
+    let syncFlips = 0;
 
     window.renderSyncTargets = function(candidates) {
         const el = document.getElementById("sync-targets-list");
@@ -294,7 +297,7 @@ document.addEventListener("DOMContentLoaded", () => {
             syncTargetState.set(c.address, !!c.selected);
             cb.addEventListener("change", () => {
                 syncTargetState.set(c.address, cb.checked);
-                persistSyncTargets();
+                persistSyncTargets(c.name);
             });
             const slider = document.createElement("span");
             slider.className = "slider-round";
@@ -307,7 +310,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (window.paintSyncRows) window.paintSyncRows();
     }
 
-    function persistSyncTargets() {
+    function persistSyncTargets(flipped) {
         const checked = [];
         const known = [];
         syncTargetState.forEach((on, address) => {
@@ -315,13 +318,20 @@ document.addEventListener("DOMContentLoaded", () => {
             if (on) checked.push(address);
         });
         if (window.pywebview && window.pywebview.api && window.pywebview.api.set_sync_targets) {
-            window.pywebview.api.set_sync_targets(JSON.stringify({ checked, known }));
+            const flip = ++syncFlips;
+            window.pywebview.api.set_sync_targets(JSON.stringify({ checked, known })).catch(() => false).then(ok => {
+                if (ok || flip !== syncFlips) return;
+                window.showToast(`${flipped} was not changed: the list of panels could not be saved. Try again.`, "error");
+                window.updateSyncTargetList();
+            });
         }
     }
 
     window.updateSyncTargetList = function() {
         if (window.pywebview && window.pywebview.api && window.pywebview.api.get_sync_candidates) {
+            const flip = syncFlips;
             window.pywebview.api.get_sync_candidates().then(json => {
+                if (flip !== syncFlips) return;
                 try { window.renderSyncTargets(JSON.parse(json)); } catch (e) { /* ignore */ }
             });
         }

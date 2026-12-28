@@ -68,7 +68,7 @@ def test_a_corrected_token_leaves_the_rest_of_the_row_and_every_copy_agrees(home
 
 _PAGE = r"""
 const fs = require("fs"), vm = require("vm");
-const [js, answers] = process.argv.slice(-2);
+const [js, answers, why] = process.argv.slice(-3);
 const said = JSON.parse(answers).map(answer => {
     let ready;
     const field = value => ({ value, on: {}, style: {}, addEventListener(event, run) { this.on[event] = run; } });
@@ -79,6 +79,7 @@ const said = JSON.parse(answers).map(answer => {
         DivoomState: {}, updateDeviceSelectorDropdown() {}, showToast: (text, kind) => { out.toast = [text, kind]; },
         pywebview: { api: {
             add_lan_device: (...sent) => { out.sent = sent; return { then: run => run(answer) }; },
+            get_last_lan_error: () => ({ then: run => run(why) }),
             load_lan_devices: () => ({ then() {} }), store_notes: () => ({ then() {} }),
         } },
     };
@@ -104,7 +105,7 @@ def test_the_page_says_which_of_them_happened(home, monkeypatch):  # noqa: F811
         )
         answers.append(host.add_lan_device(IP, 333))
     done = subprocess.run(
-        ["node", "-e", _PAGE, "--", str(SETTINGS_JS), json.dumps(answers)],
+        ["node", "-e", _PAGE, "--", str(SETTINGS_JS), json.dumps(answers), host.get_last_lan_error()],
         capture_output=True,
         text=True,
         check=True,

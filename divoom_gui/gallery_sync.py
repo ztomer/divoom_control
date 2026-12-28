@@ -286,10 +286,15 @@ class GallerySyncMixin(GalleryHotApiMixin):
                 }
             )
 
-        for d in store_file.load(Path.home() / ".config" / "divoom-control" / "discovered_devices.json"):
+        folder = Path.home() / ".config" / "divoom-control"
+        for d in store_file.load(folder / "discovered_devices.json"):
             add(d.get("address"), d.get("name"))
         for mac, slot in (getattr(self, "wall_slots", {}) or {}).items():
             add(mac, (slot or {}).get("name"))
+        # The Wi-Fi panels a person typed in under Settings: no scan finds them.
+        for d in store_file.load(folder / "presets.json").get("lan_devices") or []:
+            if panel := PanelId.parse(f"LAN:{d.get('ip')}"):
+                add(str(panel), f"Wi-Fi: {d['ip']}")
         for addr in registered:
             add(addr, None)
         return json.dumps(candidates)

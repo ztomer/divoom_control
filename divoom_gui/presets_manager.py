@@ -4,6 +4,7 @@ from pathlib import Path
 import configparser
 from divoom_gui import settings_backup, store_file
 from divoom_lib import divoom_auth
+from divoom_lib.panel_id import PanelId
 from divoom_lib.utils.atomic_io import atomic_write_text, atomic_write_config  # A1
 
 logger = logging.getLogger("divoom_gui")
@@ -149,12 +150,20 @@ class PresetsManagerMixin:
 
     def load_lan_devices(self) -> str:
         """The saved Wi-Fi panels for the page: each address, and whether a
-        token is saved for it. The token itself stays in presets.json; the one
-        thing that needs it is the connect (`ScannerMixin._lan_token_for`)."""
+        token is saved for it. A row from before addresses were checked can
+        hold a text that is none; it is marked ``unusable``. The token itself
+        stays in presets.json; the one thing that needs it is the connect
+        (`ScannerMixin._lan_token_for`)."""
         logger.info("GUI Action: Loading LAN devices...")
         try:
             devices = store_file.load(self._get_presets_file()).get("lan_devices") or []
-            return json.dumps([{"ip": d.get("ip"), "token_saved": bool(d.get("token"))} for d in devices])
+            return json.dumps(
+                [
+                    {"ip": d.get("ip"), "token_saved": bool(d.get("token"))}
+                    | ({} if PanelId.parse(f"LAN:{d.get('ip')}") else {"unusable": True})
+                    for d in devices
+                ]
+            )
         except Exception as e:
             logger.error(f"Failed to load LAN devices: {e}")
             return json.dumps([])
@@ -162,9 +171,14 @@ class PresetsManagerMixin:
     def add_lan_device(self, ip: str, token: int) -> str:
         """Save a Wi-Fi panel, and answer what that did: "added", "corrected"
         (a saved panel got another token), "kept" (nothing to change), or ""
-        when it could not be saved. The page sends 0 for an empty token field,
-        so 0 never replaces a saved token."""
+        when it was not saved (``get_last_lan_error`` says why). The page sends
+        0 for an empty token field, so 0 never replaces a saved token."""
         logger.info(f"GUI Action: Adding LAN device ip={ip} ({'token given' if token else 'no token'})...")
+        self._last_lan_error = ""
+        if PanelId.parse(f"LAN:{ip}") is None:
+            logger.warning("Not saved as a Wi-Fi panel: %r is not an IPv4 address", ip)
+            self._last_lan_error = "it is not an IPv4 address like 192.168.1.42."
+            return ""
         done = "added"
         try:
 
@@ -186,7 +200,12 @@ class PresetsManagerMixin:
             return done
         except Exception as e:
             logger.error(f"Failed to add LAN device: {e}")
+            self._last_lan_error = "the settings file could not be written. Try again."
             return ""
+
+    def get_last_lan_error(self) -> str:
+        """Why the last ``add_lan_device`` saved nothing, for the page."""
+        return getattr(self, "_last_lan_error", "")
 
     def delete_lan_device(self, ip: str) -> bool:
         logger.info(f"GUI Action: Deleting LAN device ip={ip}...")

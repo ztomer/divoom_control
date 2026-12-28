@@ -311,9 +311,12 @@ document.addEventListener("DOMContentLoaded", () => {
             window.pywebview.api.load_lan_devices()
                 .then(json => {
                     try {
-                        window.DivoomState.registeredLanDevices = JSON.parse(json);
-                        renderLanDevicesList();
+                        const saved = JSON.parse(json);
+                        // A row that names no address is listed, so it can be deleted, and offered nowhere.
+                        window.DivoomState.registeredLanDevices = saved.filter(d => !d.unusable);
+                        renderLanDevicesList(saved);
                         window.updateDeviceSelectorDropdown();
+                        window.updateSyncTargetList?.();
                     } catch(e) {
                         window.DivoomState.registeredLanDevices = [];
                     }
@@ -321,27 +324,28 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
-    function renderLanDevicesList() {
+    function renderLanDevicesList(saved) {
         const tbody = document.getElementById("lan-device-list");
         if (!tbody) return;
         tbody.innerHTML = "";
-        if (window.DivoomState.registeredLanDevices.length === 0) {
+        if (saved.length === 0) {
             tbody.innerHTML = '<tr><td colspan="5" class="empty-list">No Wi-Fi screens registered.</td></tr>';
             return;
         }
-        window.DivoomState.registeredLanDevices.forEach(d => {
+        saved.forEach(d => {
             const px = window.panelPixels(`LAN:${d.ip}`);
-            const connectCell = el("td", "lan-connect-cell", ` ${d.ip}`, { style: "font-weight:600; cursor:pointer;" });
+            const connectCell = el("td", "lan-connect-cell", ` ${d.ip}`,
+                { style: `font-weight:600;${d.unusable ? "" : " cursor:pointer;"}` });
             const deleteBtn = el("button", "glow-btn compact delete-lan-btn", "Delete",
                 { style: "margin:0; background:rgba(255, 68, 68, 0.15); border-color:#ef4444; color:#ef4444; padding: 4px 8px; font-size: 11px;" });
             const tr = el("tr", "", [
                 connectCell,
-                el("td", "", d.token_saved ? "Token saved" : "No token"),
+                el("td", "", d.unusable ? "Not an IPv4 address" : d.token_saved ? "Token saved" : "No token"),
                 el("td", "", px ? `${px}x${px}` : "–"),
                 el("td", "", "—"),
                 el("td", "", deleteBtn),
             ]);
-            connectCell.addEventListener("click", () => {
+            if (!d.unusable) connectCell.addEventListener("click", () => {
                 window.connectDevice(`Local Network: ${d.ip}`, `LAN:${d.ip}`);
             });
             deleteBtn.addEventListener("click", (e) => {
@@ -398,7 +402,8 @@ document.addEventListener("DOMContentLoaded", () => {
                             if (tokenInput) tokenInput.value = "0";
                             window.loadLanDevices();
                         } else {
-                            window.showToast(`${ip} was not saved: ${FILE_NOT_WRITTEN}`, "error");
+                            window.pywebview.api.get_last_lan_error()
+                                .then(why => window.showToast(`${ip} was not saved: ${why}`, "error"));
                             window.loadStoreNotes();
                             if (probeResult) { probeResult.textContent = "Could not register device."; probeResult.className = "lan-probe-result error"; }
                         }

@@ -37,6 +37,7 @@
   "get_keep_daemon_alive",
   "get_known_devices",
   "get_last_connect_error",
+  "get_last_lan_error",
   "get_low_power",
   "get_my_playlists",
   "get_notification_listener_status",
