@@ -15,6 +15,7 @@ ignore = [
     { id = "RUSTSEC-2026-0370", reason = "zvariant unmaintained: only via tray-icon -> ksni 0.3.6 (zbus ^5)" },
     { id = "RUSTSEC-2026-0371", reason = "zbus_names unmaintained: only via tray-icon -> ksni 0.3.6 (zbus ^5)" },
     { id = "RUSTSEC-2026-0372", reason = "zvariant_derive unmaintained: only via tray-icon -> ksni 0.3.6 (zbus ^5)" },
+    { id = "RUSTSEC-2026-0724", reason = "zbus stops reading at an unknown header field: the locked 5.19.1 carries the fix, the advisory names only 6.9.0; held at 5 by tray-icon (newest 0.29.0) -> ksni ^0.3.9, goes when tray-icon takes ksni 0.4" },
 ]
 
 [bans]
